@@ -91,7 +91,8 @@
   }
   .dot { width:9px; height:9px; border-radius:50%; background:#37C08B; box-shadow:0 0 0 4px rgba(55,192,139,.16); }
   .dot.off { background:#F0903C; box-shadow:0 0 0 4px rgba(240,144,60,.16); }
-  .clock { font-size:21px; font-weight:900; color:#2E7FB8; margin-left:16px; font-variant-numeric:tabular-nums; }
+  .clock { font-size:18px; font-weight:900; color:#2E7FB8; margin-left:16px; font-variant-numeric:tabular-nums; }
+  .clock #dateTxt { font-size:18px; font-weight:900; }
 
   /* 主体 */
   .main { flex:1 1 auto; display:flex; min-height:0; padding:10px 32px 0; gap:14px; }
@@ -218,6 +219,8 @@
   .mb i.hot { background:#E2725B; }
   .mv { flex:0 0 82px; text-align:right; font-size:11px; color:#1F567E;
     font-weight:800; font-variant-numeric:tabular-nums; }
+  .mlab { flex:0 0 auto; font-size:10px; color:#9BB4C8; font-weight:800; }
+  .mlab.star { color:#D08A2A; }
   .sage .mon .mbody, .sage .usage .ubody { background:rgba(12,22,36,.90); border-color:rgba(216,178,106,.35); }
   .sage .mh b, .sage .mv, .sage .usage .v, .sage .usage .k { color:#E2C58C; }
   .sage .mk, .sage .usage .item .k { color:#9FAFBF; }
@@ -372,11 +375,10 @@
       <div class="top-row">
         <img class="logo" id="logo" src="avatar_192.png" alt="">
         <div class="brand" id="brand">大肥鱼</div>
-        <div class="sub" id="sub">本地离线语音</div>
+        <div class="sub" id="sub">当前语音模型：本地</div>
         <div class="spacer"></div>
-        <div class="mkt weather" id="weatherChip"><span class="n">成都</span><span class="p" id="wTxt">—</span></div>
         <div class="chip"><span class="dot" id="dot"></span><span id="netTxt">就绪</span></div>
-        <div class="clock" id="clock">--:--</div>
+        <div class="clock"><span id="dateTxt"></span><span id="clock">--:--</span></div>
       </div>
       <div class="market-bar" id="marketBar"></div>
       <div class="weather-bar" id="weatherBar"></div>
@@ -407,10 +409,10 @@
       <div class="usage" id="usageBox">
         <div class="ubody" id="usageBody">
           <div class="mh"><b>服务状态</b><span class="live"><span class="udot" id="usageDot" style="display:inline-block;vertical-align:middle;margin-right:4px"></span>在线</span></div>
-          <div class="mrow"><span class="mk">模型</span><span class="mv" id="uModel" style="flex:1;text-align:left">—</span><span class="v star" id="uStars" style="flex:0 0 auto">—</span></div>
-          <div class="mrow"><span class="mk">tokens</span><span class="mv" id="uTotal" style="flex:1;text-align:left">—</span><span class="mv" id="uCalls">—</span></div>
+          <div class="mrow"><span class="mk">模型</span><span class="mv" id="uModel" style="flex:1;text-align:left">—</span></div>
+          <div class="mrow"><span class="mk">tokens</span><span class="mv" id="uTotal" style="flex:1;text-align:left">—</span><span class="mlab">调用</span><span class="mv" id="uCalls" style="flex:0 0 40px">—</span></div>
           <div class="mrow"><span class="mk">入/出</span><span class="mv" id="uSplit" style="flex:1;text-align:left">—</span></div>
-          <div class="mrow"><span class="mk">余额</span><span class="mv" id="uBalance" style="flex:1;text-align:left">—</span><span class="refresh" id="uRefresh" title="刷新">↻</span></div>
+          <div class="mrow"><span class="mk">余额</span><span class="mv" id="uBalance" style="flex:1;text-align:left">—</span><span class="mlab star">★</span><span class="mv star" id="uStars" style="flex:0 0 24px">—</span><span class="refresh" id="uRefresh" title="刷新">↻</span></div>
         </div>
       </div>
       <div class="mon" id="mon">
@@ -447,14 +449,14 @@ var DESIGN_W = 1280, DESIGN_H = 800;
 /* 两套人设：语音、头像、文案 */
 var P = {
   fish: {
-    name: '大肥鱼', title: '大肥鱼', sub: '本地离线语音', av: 'avatar_192.png',
+    name: '大肥鱼', title: '大肥鱼', sub: '当前语音模型：本地', av: 'avatar_192.png',
     voice: 'zh-CN-XiaoyiNeural', pitch: 28, rate: 4,
     hint: '点一下 <b>麦克风</b>，我就在听啦',
     hello: '你好呀，我是大肥鱼～点下面的麦克风，跟我说句话吧！',
     back: '大肥鱼回来啦～想我了吗？'
   },
   sage: {
-    name: '梁圣', title: '梁圣', sub: 'DEEPSEEK · 本源', av: 'avatar_sage.png',
+    name: '梁圣', title: '梁圣', sub: '当前语音模型：本地', av: 'avatar_sage.png',
     voice: 'zh-CN-YunjianNeural', pitch: -22, rate: -18,
     hint: '点一下 <b>麦克风</b>，说重点',
     hello: '本座在此。',
@@ -818,6 +820,21 @@ function streamBegin(q){
   speakStream = ss;
 }
 
+/* 语音模型标注：读后端引擎配置，本地显示「本地」，云端显示「云端 + 模型名」 */
+function updateVoiceLabel(){
+  fetch(API + '/api/config', {cache:'no-store'}).then(function(r){ return r.json(); })
+    .then(function(c){
+      var asr = (c.asr || {}).engine || 'vosk';
+      var label;
+      if (asr === 'vosk' || asr === 'local') label = '当前语音模型：本地';
+      else {
+        var model = (c.llm || {}).model || '';
+        label = '当前语音模型：云端' + (model ? ' ' + model : '');
+      }
+      document.getElementById('sub').textContent = label;
+    }).catch(function(){ /* 读不到就保留默认「本地」 */ });
+}
+
 /* ---------- 主题切换 ---------- */
 function applyMode(m, announce){
   if (!P[m]) return;
@@ -831,6 +848,7 @@ function applyMode(m, announce){
   document.getElementById('splashName').textContent = p.name;
   document.getElementById('brand').textContent = p.name;
   document.getElementById('sub').textContent = p.sub;
+  updateVoiceLabel();   // 用真实引擎标注覆盖，避免切主题后退回静态文案
   document.getElementById('hint').innerHTML = p.hint;
   var avs = document.querySelectorAll('.av');
   for (var i = 0; i < avs.length; i++) avs[i].src = p.av;
@@ -1098,7 +1116,7 @@ function poll(){
       }
     }
   }).catch(function(){
-    dot.className = 'dot off'; netTxt.textContent = '服务未启动';
+    dot.className = 'dot off'; netTxt.textContent = '语音服务未启动';
   }).then(function(){
     // 上一轮结束再排下一轮，避免请求慢时越堆越多。
     // 服务端支持长轮询时这一轮会挂 20s；如果不支持（秒回且没事件），
@@ -1133,16 +1151,19 @@ function tick(){
   if (v === _lastClock) return;   // 同一分钟不重排重绘
   _lastClock = v;
   document.getElementById('clock').textContent = v;
+  var wk = ['日','一','二','三','四','五','六'][d.getDay()];
+  document.getElementById('dateTxt').textContent =
+    (d.getMonth()+1) + '月' + d.getDate() + '日 周' + wk + '  ';
 }
 setInterval(tick, 1000); tick();
 
 function health(){
   return fetch(API + '/health', {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(j){
-    dot.className = 'dot'; netTxt.textContent = '在线';
+    dot.className = 'dot'; netTxt.textContent = '语音服务在线';
     if (j.mode && j.mode !== mode) applyMode(j.mode, true);
     return true;
   }).catch(function(){
-    dot.className = 'dot off'; netTxt.textContent = '服务未启动';
+    dot.className = 'dot off'; netTxt.textContent = '语音服务未启动';
     return false;
   });
 }
@@ -1295,8 +1316,7 @@ function renderMarket(d){
     nd.c.textContent = fmtPct(it.pct);
     nd.c.className = 'c ' + mktClass(it.pct);
   }
-  var w = d.weather || {}, wt = document.getElementById('wTxt');
-  if (wt) wt.textContent = w.temp === null || w.temp === undefined ? '—' : (Math.round(w.temp) + '° ' + (w.desc || ''));
+  var w = d.weather || {};
   // 未来五天预报
   var days = w.days || [], bar = document.getElementById('weatherBar');
   if (bar) {
@@ -1335,6 +1355,8 @@ function refreshMarket(){
      这里启动即拉一次，并每 30 秒兜底重刷，某次失败下次自愈。 */
   refreshUsage(false);
   setInterval(function(){ refreshUsage(false); }, 30000);
+
+  updateVoiceLabel();
 
   health().then(function(ok){
     document.getElementById('bootTxt').textContent = ok ? '我准备好啦' : '语音服务未启动';
