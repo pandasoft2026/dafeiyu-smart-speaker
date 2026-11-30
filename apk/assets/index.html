@@ -37,14 +37,14 @@
 
   /* 顶栏：上层品牌状态行 + 下层行情条 */
   .top {
-    height:140px; flex:0 0 140px; display:flex; flex-direction:column;
+    height:126px; flex:0 0 126px; display:flex; flex-direction:column;
     padding:6px 32px 6px;
   }
   .top-row { display:flex; align-items:center; gap:13px; height:52px; flex:0 0 52px; }
 
   /* 行情条：只留 4 个关键指标，1 行 4 列，字号不小于状态 chip 的 18px */
   .market-bar {
-    flex:1 1 auto; display:grid; grid-template-columns:repeat(4, 1fr);
+    flex:0 0 28px; height:28px; display:grid; grid-template-columns:repeat(4, 1fr);
     grid-template-rows:1fr; column-gap:6px; align-items:center;
   }
   .mkt {
@@ -68,7 +68,8 @@
   /* 五天预报条 */
   .weather-bar {
     flex:0 0 34px; height:34px; display:flex; align-items:center;
-    gap:0;   /* 紧贴行情条：不要分隔线/空行 */
+    gap:0; margin-top:2px; padding-top:2px;
+    border-top:1px solid rgba(46,155,240,.14);   /* 与行情条之间的水平分隔线 */
   }
   .wday {
     flex:1; display:flex; align-items:center; justify-content:center; gap:7px;
@@ -120,7 +121,7 @@
 
   /* 用量面板：麦克风这一排的横长条，所有信息一次显示完，不收起。 */
   .usage {
-    position:absolute; right:14px; top:50%; transform:translateY(-50%); width:320px;
+    position:absolute; right:14px; top:50%; transform:translateY(-50%); width:238px;
     z-index:12; font-family:inherit; user-select:none; -webkit-user-select:none;
   }
   .usage .ubody {
@@ -290,6 +291,7 @@
   .sage .mkt .up { color:#FF8A84; }
   .sage .mkt .down { color:#5FDDA8; }
   .sage .mkt .flat { color:#94A9BC; }
+  .sage .weather-bar { border-top-color:rgba(216,178,106,.28); }
   .sage .weather-bar .wday { color:#C6D6E6; }
   .sage .weather-bar .wd { color:#D9C184; }
   .sage .weather-bar .wt { color:#E8C579; }
@@ -1207,11 +1209,16 @@ function refreshUsage(force){
 })();
 
 /* ---------- 左下角系统监控（2 秒刷新） ---------- */
-function setBar(id, pct){
+function setBar(id, pct, mode){
   var e = document.getElementById(id); if(!e) return;
   pct = Math.max(0, Math.min(100, Number(pct) || 0));
   e.style.width = pct + '%';
-  e.className = pct >= 85 ? 'hot' : (pct >= 65 ? 'warn' : '');
+  if (mode === 'battery') {
+    // 电量：30% 以上绿，30% 以下才红（低电量告警）
+    e.className = pct < 30 ? 'hot' : '';
+  } else {
+    e.className = pct >= 85 ? 'hot' : (pct >= 65 ? 'warn' : '');
+  }
 }
 function refreshMonitor(){
   return fetch(API + '/api/monitor', {cache:'no-store'})
@@ -1232,7 +1239,7 @@ function refreshMonitor(){
       }
       if (b !== null && b !== undefined) {
         document.getElementById('monBat').textContent = b+'%'+(t!=null?' '+t+'°':'');
-        setBar('monBatBar', b);
+        setBar('monBatBar', b, 'battery');
       }
     }).catch(function(){ /* 单次失败保留上次值 */ });
 }
