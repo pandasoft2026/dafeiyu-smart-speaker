@@ -3,8 +3,9 @@
 # 设备需在线。只读探测，不做任何修改。
 ADB="/d/workbuddy/2026-11-19-10-59-25/tools/platform-tools/adb.exe"
 # 设备地址从环境变量取，避免硬编码内网 IP 进公开仓库
-DEV=${SPEAKER_ADB:-192.168.137.254:5555}
-"$ADB" connect "$DEV" >/dev/null 2>&1
+# 用法：SPEAKER_ADB=<设备IP>:5555 sh probe_charge.sh
+DEV=${SPEAKER_ADB:-}
+if [ -n "$DEV" ]; then "$ADB" connect "$DEV" >/dev/null 2>&1; fi
 sleep 1
 
 echo "=== 1. 已安装的充电/省电相关应用 ==="
