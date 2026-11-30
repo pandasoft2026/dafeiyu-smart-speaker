@@ -49,16 +49,16 @@
   }
   .mkt {
     display:flex; align-items:baseline; gap:6px; white-space:nowrap;
-    font-size:18px; font-weight:800; color:#335F7E; line-height:1.15;
+    font-size:16px; font-weight:800; color:#335F7E; line-height:1.15;
   }
   /* 四个指标名字各自一色，扫一眼就能分清 */
-  .mkt .n { font-size:18px; }
+  .mkt .n { font-size:16px; }
   .mkt.k0 .n { color:#1F6FB8; }   /* 上证-蓝 */
   .mkt.k1 .n { color:#7B4FC0; }   /* 创业板-紫 */
   .mkt.k2 .n { color:#0E8A86; }   /* 纳指-青 */
   .mkt.k3 .n { color:#C08218; }   /* 沪金-金 */
   .mkt .p { color:#123F61; font-variant-numeric:tabular-nums; }
-  .mkt .c { font-size:18px; font-variant-numeric:tabular-nums; }
+  .mkt .c { font-size:16px; font-variant-numeric:tabular-nums; }
   .mkt .up { color:#D8403B; }     /* 涨=红（A股习惯） */
   .mkt .down { color:#159A6A; }   /* 跌=绿 */
   .mkt .flat { color:#8FAABE; }
@@ -73,7 +73,7 @@
   }
   .wday {
     flex:1; display:flex; align-items:center; justify-content:center; gap:7px;
-    font-size:17px; font-weight:800; color:#5A7F9B; white-space:nowrap;
+    font-size:16px; font-weight:800; color:#5A7F9B; white-space:nowrap;
   }
   .wday .wd { color:#3D7097; }
   .wday .wt { color:#C08030; }
@@ -116,9 +116,28 @@
   .hero.listening .halo { background:radial-gradient(closest-side, rgba(255,138,178,.42), rgba(255,138,178,0)); }
 
   /* 对话 */
-  .chatwrap { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; padding-bottom:6px; }
-  .chat { flex:1 1 auto; overflow-y:auto; padding:6px 6px 8px 2px; display:flex; flex-direction:column; gap:14px; }
-  .chat::-webkit-scrollbar { display:none; }
+  .chatwrap { position:relative; flex:1 1 auto; min-width:0; min-height:0; display:flex; flex-direction:column; padding-bottom:6px; }
+  .chat { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain;
+    padding:6px 10px 8px 2px; display:flex; flex-direction:column; gap:14px; }
+  /* 右侧滚动条：对话多了才出现，平时不占地方 */
+  .chat::-webkit-scrollbar { width:6px; }
+  .chat::-webkit-scrollbar-track { background:transparent; }
+  .chat::-webkit-scrollbar-thumb { background:rgba(91,155,213,.35); border-radius:3px; }
+  .chat::-webkit-scrollbar-thumb:hover { background:rgba(91,155,213,.6); }
+  /* 到顶/到底视效提示：渐变遮罩 + 文案，由 JS 按滚动位置切换 */
+  .chat-edge {
+    position:absolute; left:0; right:0; z-index:5; pointer-events:none;
+    display:flex; align-items:center; justify-content:center;
+    font-size:11px; font-weight:800; letter-spacing:.5px;
+    opacity:0; transition:opacity .2s;
+  }
+  .chat-edge.show { opacity:1; }
+  .chat-edge.top { top:0; height:26px; color:#8FB4CE;
+    background:linear-gradient(to bottom, rgba(242,249,253,.96), rgba(242,249,253,0)); }
+  .chat-edge.bottom { bottom:6px; height:26px; color:#8FB4CE;
+    background:linear-gradient(to top, rgba(242,249,253,.96), rgba(242,249,253,0)); }
+  .sage .chat-edge.top { color:#C6D6E6; background:linear-gradient(to bottom, rgba(12,22,36,.92), rgba(12,22,36,0)); }
+  .sage .chat-edge.bottom { color:#C6D6E6; background:linear-gradient(to top, rgba(12,22,36,.92), rgba(12,22,36,0)); }
 
   /* 用量面板：麦克风这一排的横长条，所有信息一次显示完，不收起。 */
   .usage {
@@ -150,7 +169,7 @@
   .row.me { flex-direction:row-reverse; }
   .av { width:42px; height:42px; border-radius:14px; flex:0 0 42px; object-fit:cover; box-shadow:0 4px 12px rgba(46,155,240,.18); }
   .bubble {
-    max-width:calc(100% - 58px); padding:16px 22px; border-radius:20px; font-size:26px; line-height:1.48;
+    max-width:calc(100% - 58px); padding:13px 18px; border-radius:18px; font-size:20px; line-height:1.5;
     font-weight:700; word-break:break-word; white-space:pre-wrap;
   }
   .row.ai .bubble {
@@ -211,6 +230,9 @@
   .mh { display:flex; align-items:center; gap:6px; margin-bottom:6px; }
   .mh b { font-size:12px; color:#5F87A5; font-weight:800; }
   .mh .live { margin-left:auto; font-size:10px; color:#57C98A; font-weight:800; }
+  .mh.statline { justify-content:space-between; }
+  .stat { display:inline-flex; align-items:center; gap:5px; font-size:11px; color:#5F87A5; font-weight:800; }
+  .sage .stat { color:#E2C58C; }
   .mrow { display:flex; align-items:center; gap:7px; margin:3px 0; }
   .mk { flex:0 0 40px; font-size:11px; color:#8FB4CE; font-weight:800; }
   .mb { flex:1; height:6px; border-radius:4px; background:#E4F0F8; overflow:hidden; }
@@ -377,7 +399,6 @@
         <div class="brand" id="brand">大肥鱼</div>
         <div class="sub" id="sub">当前语音模型：本地</div>
         <div class="spacer"></div>
-        <div class="chip"><span class="dot" id="dot"></span><span id="netTxt">就绪</span></div>
         <div class="clock"><span id="dateTxt"></span><span id="clock">--:--</span></div>
       </div>
       <div class="market-bar" id="marketBar"></div>
@@ -396,6 +417,8 @@
       </div>
       <div class="chatwrap">
         <div class="chat" id="chat"></div>
+        <div class="chat-edge top" id="chatEdgeTop">▲ 上面还有更早的对话</div>
+        <div class="chat-edge bottom" id="chatEdgeBottom">▼ 下面还有新对话</div>
       </div>
     </div>
 
@@ -408,7 +431,10 @@
       <div class="status" id="status"></div>
       <div class="usage" id="usageBox">
         <div class="ubody" id="usageBody">
-          <div class="mh"><b>服务状态</b><span class="live"><span class="udot" id="usageDot" style="display:inline-block;vertical-align:middle;margin-right:4px"></span>在线</span></div>
+          <div class="mh statline">
+            <span class="stat"><span class="udot" id="dot"></span><span id="netTxt">语音服务 就绪</span></span>
+            <span class="stat"><span class="udot" id="usageDot"></span><span id="apiTxt">API 在线</span></span>
+          </div>
           <div class="mrow"><span class="mk">模型</span><span class="mv" id="uModel" style="flex:1;text-align:left">—</span></div>
           <div class="mrow"><span class="mk">tokens</span><span class="mv" id="uTotal" style="flex:1;text-align:left">—</span><span class="mlab">调用</span><span class="mv" id="uCalls" style="flex:0 0 40px">—</span></div>
           <div class="mrow"><span class="mk">入/出</span><span class="mv" id="uSplit" style="flex:1;text-align:left">—</span></div>
@@ -491,7 +517,40 @@ function fit(){
 window.addEventListener('resize', fit); fit();
 
 /* ---------- 工具 ---------- */
-function scrollDown(){ chat.scrollTop = chat.scrollHeight; }
+function scrollDown(){
+  chat.scrollTop = chat.scrollHeight;
+  setTimeout(updateChatEdges, 0);
+}
+
+/* 对话区上下边缘视效：滚动时短暂显示两端状态，2.5 秒后淡出，不长期遮内容。
+   - 到顶：顶部「— 已是最早的对话 —」；未到顶：顶部「▲ 上面还有更早的对话」
+   - 到底：底部「— 已是最新 —」；未到底：底部「▼ 下面还有新对话」
+   - 内容没超出：两端都不显示 */
+var _edgeTop = document.getElementById('chatEdgeTop');
+var _edgeBot = document.getElementById('chatEdgeBottom');
+var _edgeTimer = null;
+function updateChatEdges(){
+  if (!chat || !_edgeTop || !_edgeBot) return;
+  var max = chat.scrollHeight - chat.clientHeight;
+  var top = chat.scrollTop;
+  if (max <= 2) {                             // 内容没超出
+    _edgeTop.classList.remove('show');
+    _edgeBot.classList.remove('show');
+    return;
+  }
+  var atTop = top <= 2, atBot = top >= max - 2;
+  _edgeTop.textContent = atTop ? '— 已是最早的对话 —' : '▲ 上面还有更早的对话';
+  _edgeBot.textContent = atBot ? '— 已是最新 —' : '▼ 下面还有新对话';
+  _edgeTop.classList.add('show');
+  _edgeBot.classList.add('show');
+  if (_edgeTimer) clearTimeout(_edgeTimer);
+  _edgeTimer = setTimeout(function(){
+    _edgeTop.classList.remove('show');
+    _edgeBot.classList.remove('show');
+  }, 2500);
+}
+if (chat) chat.addEventListener('scroll', updateChatEdges, {passive:true});
+window.addEventListener('resize', updateChatEdges);
 
 function setStatus(html){
   if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
@@ -1116,7 +1175,7 @@ function poll(){
       }
     }
   }).catch(function(){
-    dot.className = 'dot off'; netTxt.textContent = '语音服务未启动';
+    dot.className = 'udot off'; netTxt.textContent = '语音服务 未启动';
   }).then(function(){
     // 上一轮结束再排下一轮，避免请求慢时越堆越多。
     // 服务端支持长轮询时这一轮会挂 20s；如果不支持（秒回且没事件），
@@ -1159,11 +1218,11 @@ setInterval(tick, 1000); tick();
 
 function health(){
   return fetch(API + '/health', {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(j){
-    dot.className = 'dot'; netTxt.textContent = '语音服务在线';
+    dot.className = 'udot'; netTxt.textContent = '语音服务 就绪';
     if (j.mode && j.mode !== mode) applyMode(j.mode, true);
     return true;
   }).catch(function(){
-    dot.className = 'dot off'; netTxt.textContent = '语音服务未启动';
+    dot.className = 'udot off'; netTxt.textContent = '语音服务 未启动';
     return false;
   });
 }
@@ -1216,12 +1275,18 @@ function refreshUsage(force){
         (st.count === null || st.count === undefined) ? '—' : st.count;
       var dot = document.getElementById('usageDot');
       if (dot) dot.className = 'udot' + (b.err ? ' off' : '');
+      var apiTxt = document.getElementById('apiTxt');
+      if (apiTxt) apiTxt.textContent = b.err ? 'API 断开' : 'API 在线';
     }).catch(function(){
       // 单次请求失败不等于离线（可能只是那一次超时）；已有值就保留，
       // 没有值才显示「重试中」，下个 30 秒周期会自愈。
       var el = document.getElementById('uBalance');
       if (el && (el.textContent === '—' || el.textContent === '查询中…'))
         el.textContent = '重试中';
+      var d2 = document.getElementById('usageDot');
+      if (d2) d2.className = 'udot off';
+      var a2 = document.getElementById('apiTxt');
+      if (a2) a2.textContent = 'API 断开';
     });
 }
 (function(){
