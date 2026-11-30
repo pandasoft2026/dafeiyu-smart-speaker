@@ -2531,7 +2531,9 @@ if __name__ == "__main__":
     # 开机时自启脚本和看门狗会各拉一次，两个进程都去开麦克风会互相踩，
     # 表现就是唤醒时好时坏。谁先 bind 上谁就是正主，另一个安静退出。
     try:
-        srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
+        # 绑 0.0.0.0：PC 浏览器可直接用 http://<设备IP>:8899/control 打开控制中心，
+        # 不必再靠 adb forward。仅限本机热点网段使用，勿在公网暴露。
+        srv = ThreadingHTTPServer(("0.0.0.0", PORT), H)
     except OSError as e:
         log("端口 %d 已被占用（%s），本进程退出，交给已在跑的那个" % (PORT, e))
         sys.exit(0)
