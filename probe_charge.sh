@@ -2,7 +2,9 @@
 # 探测智能充电能力：已装 app + 内核充电控制节点 + 当前电量状态。
 # 设备需在线。只读探测，不做任何修改。
 ADB="/d/workbuddy/2026-11-19-10-59-25/tools/platform-tools/adb.exe"
-"$ADB" connect 192.168.137.254:5555 >/dev/null 2>&1
+# 设备地址从环境变量取，避免硬编码内网 IP 进公开仓库
+DEV=${SPEAKER_ADB:-192.168.137.254:5555}
+"$ADB" connect "$DEV" >/dev/null 2>&1
 sleep 1
 
 echo "=== 1. 已安装的充电/省电相关应用 ==="
