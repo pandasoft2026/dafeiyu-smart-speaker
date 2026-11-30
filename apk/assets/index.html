@@ -120,11 +120,11 @@
 
   /* 用量面板：麦克风这一排的横长条，所有信息一次显示完，不收起。 */
   .usage {
-    position:absolute; right:14px; top:50%; transform:translateY(-50%); width:238px;
+    position:absolute; right:14px; top:50%; transform:translateY(-50%); width:320px;
     z-index:12; font-family:inherit; user-select:none; -webkit-user-select:none;
   }
   .usage .ubody {
-    display:flex; flex-direction:column; align-items:flex-start; gap:3px;
+    display:flex; flex-direction:column; align-items:stretch; gap:4px;
     width:100%; box-sizing:border-box; padding:7px 11px; white-space:nowrap;
     border-radius:12px; background:rgba(255,255,255,.88);
     border:1px solid rgba(46,155,240,.18); box-shadow:0 3px 10px rgba(46,155,240,.10);
@@ -206,21 +206,21 @@
     border:1px solid rgba(46,155,240,.18); box-shadow:0 3px 10px rgba(46,155,240,.10);
     font-size:13px; font-weight:800; color:#365F7D;
   }
-  .mon .mh { display:flex; align-items:center; gap:6px; margin-bottom:6px; }
-  .mon .mh b { font-size:12px; color:#5F87A5; font-weight:800; }
-  .mon .mh .live { margin-left:auto; font-size:10px; color:#57C98A; font-weight:800; }
-  .mon .mrow { display:flex; align-items:center; gap:7px; margin:3px 0; }
-  .mon .mk { flex:0 0 34px; font-size:11px; color:#8FB4CE; font-weight:800; }
-  .mon .mb { flex:1; height:6px; border-radius:4px; background:#E4F0F8; overflow:hidden; }
-  .mon .mb i { display:block; height:100%; border-radius:4px; background:#5B9BD5; }
-  .mon .mb i.warn { background:#E6A23C; }
-  .mon .mb i.hot { background:#E2725B; }
-  .mon .mv { flex:0 0 74px; text-align:right; font-size:11px; color:#1F567E;
+  .mh { display:flex; align-items:center; gap:6px; margin-bottom:6px; }
+  .mh b { font-size:12px; color:#5F87A5; font-weight:800; }
+  .mh .live { margin-left:auto; font-size:10px; color:#57C98A; font-weight:800; }
+  .mrow { display:flex; align-items:center; gap:7px; margin:3px 0; }
+  .mk { flex:0 0 40px; font-size:11px; color:#8FB4CE; font-weight:800; }
+  .mb { flex:1; height:6px; border-radius:4px; background:#E4F0F8; overflow:hidden; }
+  .mb i { display:block; height:100%; border-radius:4px; background:#5B9BD5; }
+  .mb i.warn { background:#E6A23C; }
+  .mb i.hot { background:#E2725B; }
+  .mv { flex:0 0 82px; text-align:right; font-size:11px; color:#1F567E;
     font-weight:800; font-variant-numeric:tabular-nums; }
-  .sage .mon .mbody { background:rgba(12,22,36,.90); border-color:rgba(216,178,106,.35); }
-  .sage .mon .mh b, .sage .mon .mv { color:#E2C58C; }
-  .sage .mon .mk { color:#9FAFBF; }
-  .sage .mon .mb { background:rgba(255,255,255,.12); }
+  .sage .mon .mbody, .sage .usage .ubody { background:rgba(12,22,36,.90); border-color:rgba(216,178,106,.35); }
+  .sage .mh b, .sage .mv, .sage .usage .v, .sage .usage .k { color:#E2C58C; }
+  .sage .mk, .sage .usage .item .k { color:#9FAFBF; }
+  .sage .mb { background:rgba(255,255,255,.12); }
 
   .typing { display:inline-flex; gap:7px; padding:4px 0; }
   .typing i { width:10px; height:10px; border-radius:50%; background:#8CC6F0; animation:blink 1.3s infinite; }
@@ -404,20 +404,11 @@
       <div class="status" id="status"></div>
       <div class="usage" id="usageBox">
         <div class="ubody" id="usageBody">
-          <div class="line">
-            <span class="udot" id="usageDot"></span>
-            <div class="item"><span class="k">模型</span><span class="v" id="uModel">—</span></div>
-            <div class="item"><span class="k">★</span><span class="v star" id="uStars">—</span></div>
-          </div>
-          <div class="line">
-            <div class="item"><span class="k">tokens</span><span class="v" id="uTotal">—</span></div>
-            <div class="item"><span class="k">入/出</span><span class="v" id="uSplit">—</span></div>
-            <div class="item"><span class="k">次数</span><span class="v" id="uCalls">—</span></div>
-          </div>
-          <div class="line">
-            <div class="item"><span class="k">余额</span><span class="v" id="uBalance">—</span></div>
-            <span class="refresh" id="uRefresh" title="刷新">↻</span>
-          </div>
+          <div class="mh"><b>服务状态</b><span class="live"><span class="udot" id="usageDot" style="display:inline-block;vertical-align:middle;margin-right:4px"></span>在线</span></div>
+          <div class="mrow"><span class="mk">模型</span><span class="mv" id="uModel" style="flex:1;text-align:left">—</span><span class="v star" id="uStars" style="flex:0 0 auto">—</span></div>
+          <div class="mrow"><span class="mk">tokens</span><span class="mv" id="uTotal" style="flex:1;text-align:left">—</span><span class="mv" id="uCalls">—</span></div>
+          <div class="mrow"><span class="mk">入/出</span><span class="mv" id="uSplit" style="flex:1;text-align:left">—</span></div>
+          <div class="mrow"><span class="mk">余额</span><span class="mv" id="uBalance" style="flex:1;text-align:left">—</span><span class="refresh" id="uRefresh" title="刷新">↻</span></div>
         </div>
       </div>
       <div class="mon" id="mon">
