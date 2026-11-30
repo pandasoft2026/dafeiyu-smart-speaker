@@ -92,6 +92,80 @@ def log(*a):
     sys.stdout.flush()
 
 
+_CPU_SAMPLE = {}     # 上次 /proc/stat 采样，用于算 CPU 占用率
+
+
+def _system_monitor():
+    """采集系统状态给左下角监控窗格。全部读 /proc 和 statvfs，毫秒级。"""
+    import os as _os
+    out = {"cpu": None, "ram": None, "disk": None,
+           "battery": None, "temp": None, "uptime": 0}
+
+    # ---- CPU：两次 /proc/stat 差值 ----
+    try:
+        with open("/proc/stat") as f:
+            parts = f.readline().split()[1:]
+        vals = [int(x) for x in parts[:8]]
+        idle = vals[3] + (vals[4] if len(vals) > 4 else 0)
+        total = sum(vals)
+        prev = _CPU_SAMPLE.get("v")
+        if prev and total > prev[0]:
+            dt, di = total - prev[0], idle - prev[1]
+            out["cpu"] = round(100.0 * (dt - di) / dt, 1) if dt > 0 else 0
+        _CPU_SAMPLE["v"] = (total, idle)
+    except Exception:
+        pass
+
+    # ---- RAM ----
+    try:
+        mem = {}
+        with open("/proc/meminfo") as f:
+            for line in f:
+                k, _, v = line.partition(":")
+                if k in ("MemTotal", "MemAvailable", "MemFree"):
+                    mem[k] = int(v.strip().split()[0])   # kB
+        tot = mem.get("MemTotal", 0)
+        avail = mem.get("MemAvailable", mem.get("MemFree", 0))
+        if tot:
+            used = tot - avail
+            out["ram"] = {"used": round(used / 1024, 1),
+                          "total": round(tot / 1024, 1),
+                          "pct": round(100.0 * used / tot, 1)}
+    except Exception:
+        pass
+
+    # ---- 存储 /data ----
+    try:
+        st = _os.statvfs("/data")
+        tot = st.f_blocks * st.f_frsize
+        free = st.f_bavail * st.f_frsize
+        used = tot - free
+        if tot:
+            out["disk"] = {"used": round(used / (1 << 30), 2),
+                           "total": round(tot / (1 << 30), 2),
+                           "pct": round(100.0 * used / tot, 1)}
+    except Exception:
+        pass
+
+    # ---- 电量 / 温度 ----
+    try:
+        bp = "/sys/class/power_supply/battery/"
+        with open(bp + "capacity") as f:
+            out["battery"] = int(f.read().strip())
+        with open(bp + "temp") as f:
+            # jd-battery 驱动这里直接是摄氏度（实测 24 = 24°C），不是十分之一度
+            out["temp"] = int(f.read().strip())
+    except Exception:
+        pass
+
+    try:
+        with open("/proc/uptime") as f:
+            out["uptime"] = int(float(f.read().split()[0]))
+    except Exception:
+        pass
+    return out
+
+
 def fix_text(t):
     for a, b in FIX:
         t = t.replace(a, b)
@@ -2143,6 +2217,12 @@ class H(BaseHTTPRequestHandler):
                                "github": {"repo": GITHUB_REPO,
                                           "stars": get_github_stars(force=force)},
                                "build": BUILD})
+        if self.path.startswith("/api/monitor"):
+            # 左下角监控窗格：存储/内存/CPU/电量。2 秒一次，开销要小。
+            try:
+                return self._send(_system_monitor())
+            except Exception as e:
+                return self._send({"err": "%s: %s" % (type(e).__name__, e)})
         if self.path.startswith("/api/peak"):
             # 诊断：最近 3 秒拾音峰值 + 当前开闸门限，用来对齐 PC 回环电平
             return self._send({"peak": LIVE_PEAK["max"],

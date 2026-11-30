@@ -193,6 +193,35 @@
   .sage .pcard .crow { border-bottom-color:rgba(216,178,106,.14); }
   .sage .pcard .cempty, .sage .pcard .cft { color:#8FA5B9; }
 
+  /* 左下角系统监控窗格：存储/内存/CPU/电量，2 秒刷新 */
+  /* 与右侧 .usage 完全镜像对称：同宽度、同定位（top:50% + 居中）、同配色 */
+  .mon {
+    position:absolute; left:14px; top:50%; transform:translateY(-50%); width:238px;
+    z-index:12; font-family:inherit; user-select:none; -webkit-user-select:none;
+  }
+  .mon .mbody {
+    display:flex; flex-direction:column; align-items:stretch; gap:4px;
+    width:100%; box-sizing:border-box; padding:7px 11px; white-space:nowrap;
+    border-radius:12px; background:rgba(255,255,255,.88);
+    border:1px solid rgba(46,155,240,.18); box-shadow:0 3px 10px rgba(46,155,240,.10);
+    font-size:13px; font-weight:800; color:#365F7D;
+  }
+  .mon .mh { display:flex; align-items:center; gap:6px; margin-bottom:6px; }
+  .mon .mh b { font-size:12px; color:#5F87A5; font-weight:800; }
+  .mon .mh .live { margin-left:auto; font-size:10px; color:#57C98A; font-weight:800; }
+  .mon .mrow { display:flex; align-items:center; gap:7px; margin:3px 0; }
+  .mon .mk { flex:0 0 34px; font-size:11px; color:#8FB4CE; font-weight:800; }
+  .mon .mb { flex:1; height:6px; border-radius:4px; background:#E4F0F8; overflow:hidden; }
+  .mon .mb i { display:block; height:100%; border-radius:4px; background:#5B9BD5; }
+  .mon .mb i.warn { background:#E6A23C; }
+  .mon .mb i.hot { background:#E2725B; }
+  .mon .mv { flex:0 0 74px; text-align:right; font-size:11px; color:#1F567E;
+    font-weight:800; font-variant-numeric:tabular-nums; }
+  .sage .mon .mbody { background:rgba(12,22,36,.90); border-color:rgba(216,178,106,.35); }
+  .sage .mon .mh b, .sage .mon .mv { color:#E2C58C; }
+  .sage .mon .mk { color:#9FAFBF; }
+  .sage .mon .mb { background:rgba(255,255,255,.12); }
+
   .typing { display:inline-flex; gap:7px; padding:4px 0; }
   .typing i { width:10px; height:10px; border-radius:50%; background:#8CC6F0; animation:blink 1.3s infinite; }
   .typing i:nth-child(2){animation-delay:.18s} .typing i:nth-child(3){animation-delay:.36s}
@@ -389,6 +418,15 @@
             <div class="item"><span class="k">余额</span><span class="v" id="uBalance">—</span></div>
             <span class="refresh" id="uRefresh" title="刷新">↻</span>
           </div>
+        </div>
+      </div>
+      <div class="mon" id="mon">
+        <div class="mbody">
+          <div class="mh"><b>系统监控</b><span class="live" id="monLive">● 2s</span></div>
+          <div class="mrow"><span class="mk">存储</span><span class="mb"><i id="monDiskBar"></i></span><span class="mv" id="monDisk">—</span></div>
+          <div class="mrow"><span class="mk">内存</span><span class="mb"><i id="monRamBar"></i></span><span class="mv" id="monRam">—</span></div>
+          <div class="mrow"><span class="mk">CPU</span><span class="mb"><i id="monCpuBar"></i></span><span class="mv" id="monCpu">—</span></div>
+          <div class="mrow"><span class="mk">电量</span><span class="mb"><i id="monBatBar"></i></span><span class="mv" id="monBat">—</span></div>
         </div>
       </div>
     </div>
@@ -1165,13 +1203,50 @@ function refreshUsage(force){
       var dot = document.getElementById('usageDot');
       if (dot) dot.className = 'udot' + (b.err ? ' off' : '');
     }).catch(function(){
-      document.getElementById('uBalance').textContent = '离线';
+      // 单次请求失败不等于离线（可能只是那一次超时）；已有值就保留，
+      // 没有值才显示「重试中」，下个 30 秒周期会自愈。
+      var el = document.getElementById('uBalance');
+      if (el && (el.textContent === '—' || el.textContent === '查询中…'))
+        el.textContent = '重试中';
     });
 }
 (function(){
   var rf = document.getElementById('uRefresh');
   if (rf) rf.addEventListener('click', function(){ refreshUsage(true); });
 })();
+
+/* ---------- 左下角系统监控（2 秒刷新） ---------- */
+function setBar(id, pct){
+  var e = document.getElementById(id); if(!e) return;
+  pct = Math.max(0, Math.min(100, Number(pct) || 0));
+  e.style.width = pct + '%';
+  e.className = pct >= 85 ? 'hot' : (pct >= 65 ? 'warn' : '');
+}
+function refreshMonitor(){
+  return fetch(API + '/api/monitor', {cache:'no-store'})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      var d = j.disk, m = j.ram, c = j.cpu, b = j.battery, t = j.temp;
+      if (d) {
+        document.getElementById('monDisk').textContent = d.used+'/'+d.total+'G '+d.pct+'%';
+        setBar('monDiskBar', d.pct);
+      }
+      if (m) {
+        document.getElementById('monRam').textContent = m.used+'/'+m.total+'M '+m.pct+'%';
+        setBar('monRamBar', m.pct);
+      }
+      if (c !== null && c !== undefined) {
+        document.getElementById('monCpu').textContent = c+'%';
+        setBar('monCpuBar', c);
+      }
+      if (b !== null && b !== undefined) {
+        document.getElementById('monBat').textContent = b+'%'+(t!=null?' '+t+'°':'');
+        setBar('monBatBar', b);
+      }
+    }).catch(function(){ /* 单次失败保留上次值 */ });
+}
+setInterval(refreshMonitor, 2000);
+setTimeout(refreshMonitor, 500);
 
 /* ---------- 顶栏行情/天气条 ----------
    10 秒刷新一次；服务端对行情缓存 30s、天气 10min，所以不会打爆接口。
@@ -1256,6 +1331,13 @@ function refreshMarket(){
   // 预载梁圣背景，避免切换时白闪
   try { var pi = new Image(); pi.src = 'sage_bg.jpg'; } catch(e){}
 
+  /* 状态窗独立刷新，不挂在 health() 的成功链上。
+     实测：WebView 起得比服务网络栈快时，health() 首次会失败，
+     原来放在 .then 里的 refreshUsage 就永远不执行，余额一直显示「离线」。
+     这里启动即拉一次，并每 30 秒兜底重刷，某次失败下次自愈。 */
+  refreshUsage(false);
+  setInterval(function(){ refreshUsage(false); }, 30000);
+
   health().then(function(ok){
     document.getElementById('bootTxt').textContent = ok ? '我准备好啦' : '语音服务未启动';
     setTimeout(function(){
@@ -1267,8 +1349,7 @@ function refreshMarket(){
     }, ok ? 800 : 2200);
     setTimeout(function(){ poll(); }, 1200);
     setInterval(health, 8000);
-    // 用量横条：启动时拉一次；之后每次对话结束刷新一次（见 showTurn / micTurn）
-    refreshUsage(false);
+    // 用量横条已在 boot 最外层独立刷新（见上），这里有兜底但不重复首拉
     // 顶栏行情：启动拉一次，之后每 10 秒
     refreshMarket();
     mktTimer = setInterval(refreshMarket, 10000);
