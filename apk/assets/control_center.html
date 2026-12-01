@@ -145,11 +145,16 @@ pre{background:#F7FAFD;border:1px solid #E3ECF4;border-radius:8px;padding:12px;f
     <div class="field"><label>亮度微调</label><input type="number" step="0.1" id="ui.brightness_adj" min="-1" max="1"><div class="hint">-0.5 为当前值，越负越暗</div></div>
     <div class="field"><label>字号缩放</label><input type="number" step="0.05" id="ui.font_scale" min="0.7" max="1.5"></div>
   </div>
+  <div class="field" style="margin-top:10px"><label>开场问候语</label><textarea id="ui.greeting" rows="2"></textarea><div class="hint">音箱点亮屏幕时显示；留空恢复默认</div></div>
   <div class="section-t">场景</div>
   <div class="grid">
     <div class="field"><label>天气城市</label><input type="text" id="scene.weather_city" placeholder="留空自动定位"><div class="hint">如“成都”“绵阳”</div></div>
     <div class="field"><label>媒体音量（0-15）</label><input type="number" id="scene.volume_music" min="0" max="15"></div>
+    <div class="field"><label>行情刷新间隔（秒）</label><input type="number" step="1" id="scene.market_interval_sec" min="3" max="300"><div class="hint">默认 5；行情条右侧显示抓取时间</div></div>
+    <div class="field"><label>天气刷新间隔（秒）</label><input type="number" step="10" id="scene.weather_interval_sec" min="60" max="3600"></div>
   </div>
+  <div class="section-t">当前生效的唤醒词（只读）</div>
+  <div id="wake-words" class="hint" style="line-height:1.8"></div>
   <div class="actions"><button class="btn" onclick="saveCfg()">保存界面配置</button><span class="msg" id="m-ui"></span></div>
 </div>
 
@@ -204,6 +209,9 @@ function fillCfg(c){
   var r=c._runtime||{};
   $('bdMode').textContent='当前：'+(r.mode==='sage'?'梁圣':'大肥鱼');
   $('bdBuild').textContent='门限 '+r.gate+' · 音量 '+(CFG.scene&&CFG.scene.volume_music);
+  if(r.wake_words&&r.wake_words.length){
+    $('wake-words').textContent='对话唤醒（需句首严格命中）：'+r.wake_words.join('、')+'　·　切人设词：召唤 / 切换 / 召回 等';
+  }
   $('sys-runtime').innerHTML='<span class="kv">模式 '+(r.mode||'')+'</span><span class="kv">唤醒 '+(r.wake?'开':'关')+'</span><span class="kv">门限 '+r.gate+'</span><span class="kv">模型 '+r.model+'</span><span class="kv">息屏 '+r.idle_off+'s</span>'+
     '<span class="kv">音色·鱼 '+(r.tts_voice&&r.tts_voice.fish)+'</span><span class="kv">音色·圣 '+(r.tts_voice&&r.tts_voice.sage)+'</span>';
   $('sys-raw').textContent=JSON.stringify(c,null,1);

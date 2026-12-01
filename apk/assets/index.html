@@ -951,9 +951,11 @@ function streamBegin(q){
 }
 
 /* 语音模型标注：读后端引擎配置，本地显示「本地」，云端显示「云端 + 模型名」 */
+var UI_CFG = null;
 function updateVoiceLabel(){
   fetch(API + '/api/config', {cache:'no-store'}).then(function(r){ return r.json(); })
     .then(function(c){
+      UI_CFG = c;
       var asr = (c.asr || {}).engine || 'vosk';
       var label;
       if (asr === 'vosk' || asr === 'local') label = '当前语音模型：本地';
@@ -962,6 +964,14 @@ function updateVoiceLabel(){
         label = '当前语音模型：云端' + (model ? ' ' + model : '');
       }
       document.getElementById('sub').textContent = label;
+      // 问候语：控制中心改过 ui.greeting 就用配置的，否则用内置文案
+      if (document.getElementById('splash') &&
+          !document.getElementById('splash').classList.contains('hide') &&
+          chat.children.length === 0) {
+        var g = (c.ui || {}).greeting;
+        addRow('ai', g || P[mode].hello);
+        speak(g || P[mode].hello);
+      }
     }).catch(function(){ /* 读不到就保留默认「本地」 */ });
 }
 

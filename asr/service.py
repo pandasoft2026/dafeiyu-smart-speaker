@@ -1709,6 +1709,12 @@ def apply_config():
                  CFG.get("tts", {}).get("rate_sage", TTS_TUNE["sage"][1])),
     })
     WAKE_GATE_FLOOR[0] = float(CFG.get("asr", {}).get("gate_floor", 800))
+    # 行情/天气抓取间隔热更新
+    try:
+        import market as _mk
+        _mk.configure()
+    except Exception:
+        pass
     _wake_on = bool(CFG.get("scene", {}).get("wake_enabled", True))
     STATE["wake"] = _wake_on
     STATE["wake_off_at"] = 0.0 if _wake_on else time.time()
@@ -2214,10 +2220,18 @@ class H(BaseHTTPRequestHandler):
             return
         if self.path.startswith("/api/config"):
             c = _cfgmod.load() if _cfgmod else {}
+            _mkt_ttl = 5.0
+            try:
+                import market as _mk
+                _mkt_ttl = _mk.MARKET_TTL
+            except Exception:
+                pass
             c["_runtime"] = {"mode": STATE["mode"], "wake": STATE["wake"],
                              "gate": WAKE_GATE_FLOOR[0], "idle_off": IDLE_OFF,
                              "model": LLM_MODEL, "tts_voice": dict(TTS_VOICE),
-                             "tts_tune": {k: list(v) for k, v in TTS_TUNE.items()}}
+                             "tts_tune": {k: list(v) for k, v in TTS_TUNE.items()},
+                             "wake_words": list(_STRICT_WAKE),
+                             "market_ttl": _mkt_ttl}
             return self._send(c)
         if self.path.startswith("/api/tts"):
             # 本地合成，直接吐 mp3。参数和 PC 上的 tts_server 完全一致，

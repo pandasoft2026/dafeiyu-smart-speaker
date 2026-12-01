@@ -54,6 +54,7 @@ DEFAULTS = {
         "idle_off_sec": 600,           # 息屏时间
         "brightness_adj": -0.5,        # 亮度微调
         "font_scale": 1.0,             # 字号缩放
+        "greeting": "你好呀，我是大肥鱼～点下面的麦克风，跟我说句话吧！",
     },
     # ---- 人设提示词 ----
     "prompts": {
@@ -75,6 +76,8 @@ DEFAULTS = {
         "weather_city": "",            # 留空自动定位
         "wake_enabled": True,
         "volume_music": 8,             # Android STREAM_MUSIC 0-15
+        "market_interval_sec": 5.0,    # 行情抓取间隔（缓存 TTL）
+        "weather_interval_sec": 600.0, # 天气抓取间隔（缓存 TTL）
     },
 }
 

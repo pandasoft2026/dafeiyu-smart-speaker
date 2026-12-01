@@ -38,8 +38,17 @@ _cache = {"data": None, "at": 0.0}
 _weather_cache = {"data": None, "at": 0.0}
 _loc_cache = {"data": None, "at": 0.0}      # IP 定位缓存：6 小时
 _lock = threading.Lock()
-MARKET_TTL = 30.0
-WEATHER_TTL = 600.0
+
+# 抓取间隔从 settings 读（控制中心可改），模块级缓存避免每次读盘
+def _interval(key, default):
+    try:
+        import settings
+        return float(settings.get("scene", key, default))
+    except Exception:
+        return float(default)
+
+MARKET_TTL = _interval("market_interval_sec", 5.0)
+WEATHER_TTL = _interval("weather_interval_sec", 600.0)
 WMO = {0: "晴", 1: "多云", 2: "多云", 3: "阴", 45: "雾", 48: "雾",
        51: "小雨", 53: "小雨", 55: "中雨", 61: "小雨", 63: "中雨", 65: "大雨",
        71: "小雪", 73: "中雪", 75: "大雪", 80: "阵雨", 81: "阵雨", 82: "暴雨",
@@ -194,6 +203,13 @@ def _fetch_weather():
     except Exception:
         return {"temp": None, "desc": "—", "hum": None,
                 "city": _fetch_location()["city"], "days": [], "at": time.time()}
+
+
+def configure():
+    """控制中心保存配置后调用：重读抓取间隔。"""
+    global MARKET_TTL, WEATHER_TTL
+    MARKET_TTL = _interval("market_interval_sec", 5.0)
+    WEATHER_TTL = _interval("weather_interval_sec", 600.0)
 
 
 def get_dashboard(force=False):
