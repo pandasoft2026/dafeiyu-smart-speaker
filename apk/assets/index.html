@@ -1149,13 +1149,26 @@ function micTurn(){
       onMode(j);
       return;
     }
-    // 流式路径：partial 事件已经把句子播上了，这里只补聊天记录。
-    // 老路径（非流式）仍走 showTurn 完整播报。
+    // 流式路径：partial/turn 事件已经通过长轮询落地了（showTurn 已建气泡并播报），
+    // 这里不能再 addRow / chatHist.push，否则同一个回答上屏两遍。
+    // 只有当事件确实没到（长轮询慢一拍）时才兜底补一条。
     if (j.streamed && speakStream) {
       if (pending) { pending.remove(); pending = null; }
+      var sameTurn = (j.q === _lastTurnKey.split('|')[0]) && (Date.now() - _lastTurnAt < 4000);
+      if (sameTurn) {
+        // 事件已处理过：只确保队列收尾，不重复上屏
+        window.__streamAiRow = null;
+        streamEnd();
+        setStatus('');
+        refreshUsage(false);
+        return;
+      }
       if (!window.__streamAiRow) window.__streamAiRow = addRow('ai', '');
       window.__streamAiRow.textContent = j.answer || '';
       chatHist.push({role:'assistant', content: j.answer || ''});
+      lastQ = j.q || '';
+      _lastTurnKey = (j.q || '') + '|' + (j.answer || '');
+      _lastTurnAt = Date.now();
       window.__streamAiRow = null;
       streamEnd();
       setStatus('');
