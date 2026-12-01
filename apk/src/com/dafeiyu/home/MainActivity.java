@@ -158,6 +158,9 @@ public class MainActivity extends Activity {
      */
     /** 上一次上报活动的时间：手一直点也别每秒都发请求 */
     private long lastPoke = 0;
+    /** 单线程复用：避免每次 poke() 都 new Thread + HttpURLConnection */
+    private final java.util.concurrent.ScheduledExecutorService pokeExecutor =
+        java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
 
     /**
      * 告诉语音服务「有人在操作」，用来重置 10 分钟息屏倒计时。
@@ -167,7 +170,7 @@ public class MainActivity extends Activity {
         long now = System.currentTimeMillis();
         if (now - lastPoke < 10000) return;
         lastPoke = now;
-        new Thread(new Runnable() {
+        pokeExecutor.execute(new Runnable() {
             public void run() {
                 java.net.HttpURLConnection c = null;
                 try {
@@ -185,7 +188,7 @@ public class MainActivity extends Activity {
                     if (c != null) c.disconnect();
                 }
             }
-        }).start();
+        });
     }
 
     // ---- HTML 滑块直调系统 API（@JavascriptInterface 桥接）----

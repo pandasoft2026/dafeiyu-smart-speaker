@@ -1609,19 +1609,35 @@ setTimeout(refreshMonitor, 500);
     if (hasAndroid()) Android.setVolumeDirect(v);
     saveVol();
   });
-  fetch(API + '/api/config', {cache:'no-store'}).then(function(r){ return r.json(); })
-    .then(function(c){
-      var ba = (c.ui || {}).brightness_adj;
-      if (ba !== undefined && ba !== null && ba !== '') {
-        bright.value = ba;
-        document.getElementById('qsBrightV').textContent = Math.round((Number(ba)+1)/2*100)+'%';
-      }
-      var vm = (c.scene || {}).volume_music;
-      if (vm !== undefined && vm !== null && vm !== '') {
-        vol.value = vm;
-        document.getElementById('qsVolV').textContent = vm;
-      }
-    }).catch(function(){});
+  // 快路径：复用已缓存的 UI_CFG，避免重复 HTTP 读取
+  var c = UI_CFG;
+  if (c) {
+    var ba = (c.ui || {}).brightness_adj;
+    if (ba !== undefined && ba !== null && ba !== '') {
+      bright.value = ba;
+      document.getElementById('qsBrightV').textContent = Math.round((Number(ba)+1)/2*100)+'%';
+    }
+    var vm = (c.scene || {}).volume_music;
+    if (vm !== undefined && vm !== null && vm !== '') {
+      vol.value = vm;
+      document.getElementById('qsVolV').textContent = vm;
+    }
+  } else {
+    fetch(API + '/api/config', {cache:'no-store'}).then(function(r){ return r.json(); })
+      .then(function(c){
+        UI_CFG = c;
+        var ba = (c.ui || {}).brightness_adj;
+        if (ba !== undefined && ba !== null && ba !== '') {
+          bright.value = ba;
+          document.getElementById('qsBrightV').textContent = Math.round((Number(ba)+1)/2*100)+'%';
+        }
+        var vm = (c.scene || {}).volume_music;
+        if (vm !== undefined && vm !== null && vm !== '') {
+          vol.value = vm;
+          document.getElementById('qsVolV').textContent = vm;
+        }
+      }).catch(function(){});
+  }
   document.getElementById('qsReboot').addEventListener('click', function(){
     if (!confirm('确定重启设备？语音服务会中断几秒。')) return;
     if (hasAndroid()) { Android.rebootDevice(); return; }
@@ -1756,7 +1772,7 @@ function refreshMarket(){
      原来放在 .then 里的 refreshUsage 就永远不执行，余额一直显示「离线」。
      这里启动即拉一次，并每 30 秒兜底重刷，某次失败下次自愈。 */
   refreshUsage(false);
-  setInterval(function(){ refreshUsage(false); }, 30000);
+  setInterval(function(){ refreshUsage(false); }, 60000);
 
   updateVoiceLabel();
 
@@ -1772,9 +1788,9 @@ function refreshMarket(){
     setTimeout(function(){ poll(); }, 1200);
     setInterval(health, 30000);
     // 用量横条已在 boot 最外层独立刷新（见上），这里有兜底但不重复首拉
-    // 顶栏行情：启动拉一次，之后每 10 秒
+    // 顶栏行情：启动拉一次，之后每 30 秒（Python 后台每 5s 抓一次已缓存，UI 30s 读一次足够）
     refreshMarket();
-    mktTimer = setInterval(refreshMarket, 10000);
+    mktTimer = setInterval(refreshMarket, 30000);
   });
 })();
 </script>
