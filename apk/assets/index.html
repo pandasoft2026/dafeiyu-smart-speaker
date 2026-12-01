@@ -1145,6 +1145,11 @@ function micTurn(){
       toast('还在忙上一句，等一下～');
       return;
     }
+    // HTTP 响应到达 = 服务端这一轮已结束（录音+识别+回答全部完成），
+    // 忙态必须在这里复位。曾经的 bug：流式分支各条路径都不调 idle()，
+    // 而轮询到的 turn 事件又被 showTurn() 去重挡掉，两边都以为对方复位，
+    // 结果按钮红到 60 秒看门狗才救回来。
+    idle();
     if (j.type === 'mode') {
       onMode(j);
       return;

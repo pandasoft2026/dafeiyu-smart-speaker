@@ -295,6 +295,14 @@ def item_update(kind, item_id, fields):
     key = _kind_list(kind)
     if not key:
         return False
+    # 闹钟改时间同样要归一化出 h/m/day（和 item_add 一致）
+    if kind == "alarm" and "time" in fields:
+        tm = _parse_time(str(fields.get("time") or ""))
+        if tm:
+            fields = dict(fields)
+            fields["h"], fields["m"] = tm
+            t0 = _now()
+            fields["day"] = 0 if (tm[0], tm[1]) > (t0.tm_hour, t0.tm_min) else 1
     with _lock:
         d = _load()
         for it in d[key]:
@@ -323,9 +331,19 @@ def item_add(kind, fields):
     key = _kind_list(kind)
     if not key:
         return None
+    item = dict(fields)
+    # 闹钟时间归一化：控制中心/API 传的是 "HH:MM" 字符串，due_alarms 要 h/m/day。
+    # 不归一化的话，界面上加的闹钟永远不会响（2026-12-01 修复）。
+    if kind == "alarm":
+        tm = _parse_time(str(item.get("time") or ""))
+        if tm:
+            item["h"], item["m"] = tm
+            t0 = _now()
+            # 时间已过算明天，和语音路径 _set_alarm 的规则一致
+            item["day"] = 0 if (tm[0], tm[1]) > (t0.tm_hour, t0.tm_min) else 1
+        item.setdefault("done", False)
     with _lock:
         d = _load()
-        item = dict(fields)
         item.setdefault("id", int(time.time() * 1000))
         item.setdefault("created", time.strftime("%m-%d %H:%M", _now()))
         if kind == "note":

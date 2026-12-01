@@ -851,10 +851,27 @@ def init_asr():
 
 
 def asr_decode(pcm):
-    """返回 (文本, 耗时, 置信度)；置信度是逐字 conf 的均值，越低越不可靠"""
-    lib, rec = _asr["lib"], _asr["rec"]
-    raw = pcm.tobytes()
+    """返回 (文本, 耗时, 置信度)；优先用原生 sherpa-onnx，Vosk 降级兜底"""
+    raw = pcm.tobytes() if hasattr(pcm, "tobytes") else bytes(pcm)
     t0 = time.time()
+
+    # 优先走原生 sherpa-onnx ASR（端口 8898）
+    try:
+        import urllib.request
+        req = urllib.request.Request("http://127.0.0.1:8898/asr",
+                                     data=raw,
+                                     headers={"Content-Type": "application/octet-stream"})
+        resp = urllib.request.urlopen(req, timeout=15)
+        d = json.loads(resp.read().decode())
+        txt = d.get("text", "")
+        dt = time.time() - t0
+        log("sherpa ASR: '%s' (%.2fs)" % (txt, dt))
+        return fix_text(txt), dt, 0.9
+    except Exception as e:
+        log("sherpa ASR 不可用(%s)，降级 Vosk" % type(e).__name__)
+
+    # 降级：Vosk
+    lib, rec = _asr["lib"], _asr["rec"]
     CH = 4000
     for i in range(0, len(raw), CH):
         lib.vosk_recognizer_accept_waveform(rec, raw[i:i + CH], min(CH, len(raw) - i))
@@ -869,8 +886,21 @@ def asr_decode(pcm):
 
 
 def asr_text(rec, mono):
+    """唤醒路径用：优先 sherpa，降级 Vosk"""
+    raw = mono.tobytes() if hasattr(mono, "tobytes") else bytes(mono)
+    try:
+        import urllib.request
+        req = urllib.request.Request("http://127.0.0.1:8898/asr",
+                                     data=raw,
+                                     headers={"Content-Type": "application/octet-stream"})
+        resp = urllib.request.urlopen(req, timeout=10)
+        d = json.loads(resp.read().decode())
+        txt = d.get("text", "")
+        log("sherpa asr_text: '%s'" % txt)
+        return fix_text(txt)
+    except Exception as e:
+        log("sherpa asr_text 不可用(%s)，降级 Vosk" % type(e).__name__)
     lib = _asr["lib"]
-    raw = mono.tobytes()
     CH = 4000
     for i in range(0, len(raw), CH):
         lib.vosk_recognizer_accept_waveform(rec, raw[i:i + CH], min(CH, len(raw) - i))
@@ -1140,12 +1170,49 @@ def make_wake_rec(lib, model):
     return rec
 
 
+def _sherpa_decode_pcm(pcm_bytes):
+    """整段单声道 PCM 送 sherpa 识别。返回 (文本, 耗时秒)；失败返回 (None, 0.0)"""
+    try:
+        import urllib.request
+        t0 = time.time()
+        req = urllib.request.Request("http://127.0.0.1:8898/asr",
+                                     data=pcm_bytes,
+                                     headers={"Content-Type": "application/octet-stream"})
+        resp = urllib.request.urlopen(req, timeout=15)
+        d = json.loads(resp.read().decode())
+        return fix_text(d.get("text", "")), time.time() - t0
+    except Exception:
+        return None, 0.0
+
+
+def _vosk_decode_segment(rec, lib, pcm_bytes):
+    """sherpa 不可用时 Vosk 整段解码兜底（离线喂入 + final_result）"""
+    try:
+        CH = 4000
+        for i in range(0, len(pcm_bytes), CH):
+            lib.vosk_recognizer_accept_waveform(rec, pcm_bytes[i:i + CH],
+                                                min(CH, len(pcm_bytes) - i))
+        d = json.loads(lib.vosk_recognizer_final_result(rec).decode())
+        lib.vosk_recognizer_reset(rec)
+        return fix_text(d.get("text", "").replace(" ", "").replace("[unk]", ""))
+    except Exception:
+        try:
+            lib.vosk_recognizer_reset(rec)
+        except Exception:
+            pass
+        return ""
+
+
 def stream_wake(rec, lib, max_sec=90):
-    """连续录音 + 流式识别，命中唤醒词立即返回
+    """连续录音 + 能量门控；闸关时整段送 sherpa 识别，命中唤醒词立即返回
 
     返回 ("wake", 问题) / ("mode", 模式) / False
-    麦克风在 20%~30% 音量下峰值只有 2000 出头，Vosk 会听成噪声，
-    所以这里做自适应增益（AGC）：安静时放大，够响就不动。
+
+    2026-12-01 重构：唤醒解码从 Vosk 流式换成 sherpa 整段。
+    Vosk 小模型对唤醒词识别率太差（「肥鱼肥鱼」听成「肥育肥鱼」、整句漏检），
+    Zipformer CTC 整段解码准得多。门控/增益/预卷逻辑全部保留：
+    闸开期间累积「已放增益的单声道 PCM」，闸关（静音 1.6s 或 4s 超时）
+    整段交给 sherpa，命中即返回。
     """
     path = WAKE_STREAM
     if os.path.exists(path):
@@ -1169,7 +1236,6 @@ def stream_wake(rec, lib, max_sec=90):
     ch = None
     gain = 1.0
     result = False
-    last_part = ""
     last_dump = 0.0
     loud_pk = 0       # 近一秒内的响度（缓慢衰减），用来挡住噪音幻觉
     last_voice = time.time()
@@ -1183,10 +1249,11 @@ def stream_wake(rec, lib, max_sec=90):
     pre = collections.deque(maxlen=5)   # 开闸前预卷（约 0.6 秒原始四声道）
     quiet = 0.0       # 连续安静时长（秒）
     n_block = 0       # 统计：总块数
-    n_gate = 0        # 统计：真正送进 Vosk 的采样点数
+    n_gate = 0        # 统计：真正送进识别的采样点数
     fed_gate = 0      # 本次开闸喂进去的采样点数
     gate_peak = 0     # 本次开闸期间的最大响度（混音后）
     gate_t0 = 0.0     # 本次开闸起始时刻：限时 4s，防止噪音让闸一直开着拼出唤醒词
+    seg = bytearray() # 本次开闸累积的单声道 PCM（含增益），闸关时整段解码
     GATE_FLOOR = WAKE_GATE_FLOOR[0]
     thr = GATE_FLOOR
     # 诊断用：闲置块峰值落在哪个区间，用来校准门限（WAKE_DEBUG 时打印）
@@ -1228,11 +1295,11 @@ def stream_wake(rec, lib, max_sec=90):
                 # 全量 9600 点跑 max/min 每块要多花 8 倍时间，白烧电。
                 rpk = 0
                 for c in range(4):
-                    seg = a0[c::16]
-                    if not seg:
+                    seg_ = a0[c::16]
+                    if not seg_:
                         continue
-                    hi = max(seg)
-                    lo = min(seg)
+                    hi = max(seg_)
+                    lo = min(seg_)
                     v = hi if hi > -lo else -lo
                     if v > rpk:
                         rpk = v
@@ -1274,7 +1341,7 @@ def stream_wake(rec, lib, max_sec=90):
                 if WAKE_DEBUG:
                     log("wake 开闸 pk=%d nf=%.0f" % (rpk, nf))
 
-            # ---- 闸开了才做重活：混音、算响度、喂 Vosk ----
+            # ---- 闸开了才做重活：混音、算响度、累积 PCM ----
             arr = _mix_raw(buf, 4)
             if not arr:
                 continue
@@ -1300,10 +1367,13 @@ def stream_wake(rec, lib, max_sec=90):
                     pa = _mix_raw(b"".join(pre), 4)
                     pre.clear()
                     pm = _scale(pa, gain) if gain > 1.05 else pa.tobytes()
-                    lib.vosk_recognizer_accept_waveform(rec, pm, len(pm))
+                    seg.extend(pm)
                     n_gate += len(pm) // 2
                     fed_gate += len(pm) // 2
             mono = _scale(arr, gain) if gain > 1.05 else arr.tobytes()
+            seg.extend(mono)
+            n_gate += len(mono) // 2
+            fed_gate += len(mono) // 2
 
             # 注意这里用的是「开闸门限的一半」。开闸要 800 是为了不被环境噪音
             # 骗开，但闸已经开着的时候还拿 800 当"有没有声音"就太苛刻了：
@@ -1318,23 +1388,23 @@ def stream_wake(rec, lib, max_sec=90):
             gate_timeout = bool(gate_t0) and (now - gate_t0) > 4.0
             if pk <= thr * 0.5 or gate_timeout:
                 quiet += len(arr) / SR
-                # 1.2s→1.6s：PC 回环实测 Vosk 终稿总慢半拍（「肥鱼肥鱼」
-                # 只吐到「肥鱼肥」就关闸），延长 0.4s 让它把最后一字吐完。
-                # 参考 home-mate 实测：句中停顿 350-500ms 需要保留，1.6s 仍够安全。
-                if quiet > 1.6 or gate_timeout:   # 说完 or 超时，关闸清空
+                # 1.2s→1.6s：给判停留足余量，整段解码不需要流式 partial 的
+                # 快节奏，但静音判定仍按实测安全值。
+                if quiet > 1.6 or gate_timeout:   # 说完 or 超时，关闸整段解码
                     gate = False
-                    # 分片结果会在最后一个字之前停住（"肥鱼肥"），真正的终稿要
-                    # 从 final_result 拿。先判终稿，再 reset。
-                    fin = ""
-                    try:
-                        d = json.loads(lib.vosk_recognizer_final_result(rec).decode())
-                        fin = fix_text(d.get("text", "").replace(" ", "").replace("[unk]", ""))
-                    except Exception:
-                        pass
-                    if fin and 2 <= len(fin) <= 12 and gate_peak >= 1200 and fin != last_part:
-                        if WAKE_DEBUG:
-                            log("wake 终稿 %r pk=%d" % (fin, gate_peak))
-                        rr = handle_wake_text(fin)
+                    pcm = bytes(seg)
+                    seg.clear()
+                    txt, dt = _sherpa_decode_pcm(pcm)
+                    if txt is None:
+                        txt = _vosk_decode_segment(rec, lib, pcm)
+                        dt = 0.0
+                    if WAKE_DEBUG:
+                        log("wake 闸关解码 %r (%.2fs, %.1fs 音频)"
+                            % (txt, dt, fed_gate / float(SR)))
+                    # 唤醒词最长 5 字（你好大肥鱼），喊完连问题一起说也就
+                    # 十几字；超过 40 字必是环境闲聊，不认。
+                    if txt and 2 <= len(txt) <= 40 and gate_peak >= 1200:
+                        rr = handle_wake_text(txt)
                         if rr:
                             result = rr
                             try:
@@ -1345,20 +1415,12 @@ def stream_wake(rec, lib, max_sec=90):
                             except OSError:
                                 pass
                             break
-                    lib.vosk_recognizer_reset(rec)
-                    if WAKE_DEBUG and fed_gate > 0:
-                        # 把刚过去这段落盘：用 /api/replay 能判断"是音频本身不
-                        # 行，还是门控把字切坏了"
-                        try:
-                            raw = b"".join(ring)
-                            with open(GATE_LAST, "wb") as f:
-                                f.write(_wav_hdr(len(raw), 4))
-                                f.write(raw)
-                        except OSError:
-                            pass
-                        log("wake 关闸 本段解码 %.1fs 末分片=%r"
-                            % (fed_gate / float(SR), last_part))
-                    last_part = ""
+                    # 跳过着识别期间录下的音频，避免旧数据重复进下一段
+                    try:
+                        off = os.path.getsize(path)
+                    except OSError:
+                        pass
+                    last_dump = 0.0
                     loud_pk = 0
                     if WAKE_DEBUG:
                         log("wake 关闸")
@@ -1366,50 +1428,15 @@ def stream_wake(rec, lib, max_sec=90):
             else:
                 quiet = 0.0
             # 兜底：环境噪音把闸顶开时，靠"太久没变化"清一次
-            if now - last_voice > 2.5 and last_part:
-                lib.vosk_recognizer_reset(rec)
+            if now - last_voice > 2.5 and len(seg) > 0:
                 gate = False
-                last_part = ""
+                seg.clear()
+                try:
+                    off = os.path.getsize(path)
+                except OSError:
+                    pass
                 loud_pk = 0
                 continue
-
-            lib.vosk_recognizer_accept_waveform(rec, mono, len(mono))
-            n_gate += len(mono) // 2
-            fed_gate += len(mono) // 2
-            # 注意：分片结果的键是 "partial"，不是 "text"
-            part = lib.vosk_recognizer_partial_result(rec).decode()
-            part = json.loads(part).get("partial", "").replace(" ", "")
-            part = fix_text(part.replace("[unk]", ""))
-            if part and part != last_part:
-                last_part = part
-                if WAKE_DEBUG:
-                    log("wake part %r pk=%d g=%.1f" % (part[-20:], pk, gain))
-                if len(part) >= 2 and now - last_dump > 1.0:
-                    last_dump = now
-                    try:
-                        raw = b"".join(ring)
-                        with open(WAKE_LAST, "wb") as f:
-                            f.write(_wav_hdr(len(raw)))
-                            f.write(raw)
-                    except OSError:
-                        pass
-            # 只有真的有人说话（近一秒够响）时才认这句话，避免噪音瞎猜出唤醒词。
-            # 误唤醒修复：Vosk 的 partial 是「开闸以来累积的全部文字」，环境
-            # 吵时跨几十秒能攒出「大你好肥鱼」这种包含唤醒词的串。唤醒词最长
-            # 5 字（你好大肥鱼），part 超过 12 字必是噪音累积，直接不认。
-            if part and 2 <= len(part) <= 12 and gate_peak >= 1200:
-                r = handle_wake_text(part)
-                if r:
-                    result = r
-                    # 把唤醒前的音频留一份：用户常常是「先说问题、没反应、再喊名字」
-                    try:
-                        raw = b"".join(ring)
-                        with open(WAKE_PRE, "wb") as f:
-                            f.write(_wav_hdr(len(raw), 4))
-                            f.write(raw)
-                    except OSError:
-                        pass
-                    break
     finally:
         try:
             proc.kill()
@@ -1420,7 +1447,7 @@ def stream_wake(rec, lib, max_sec=90):
         except Exception:
             pass
         lib.vosk_recognizer_reset(rec)
-        # 一次唤醒周期结束：把"到底喂了多少音频给 Vosk"打出来，用来量化门控收益
+        # 一次唤醒周期结束：把"到底喂了多少音频给识别器"打出来，用来量化门控收益
         try:
             total = n_block * 0.15
             fed = n_gate / float(SR)
@@ -1471,70 +1498,105 @@ def decode_file(path, strip=False, tail_sec=0):
 def replay_wake(path, chunk_ms=150):
     """把一段录音按 stream_wake 的算法回放一遍（不需要人说话也能验证唤醒逻辑）
 
+    2026-12-01 与生产路径对齐：能量门控累积整段 PCM，闸关时送 sherpa 整段解码。
     返回识别过程与最终判定，用来确认「唤醒词前的残渣」会不会被误当成问题。
     """
     with wave.open(path, "rb") as w:
         nch = w.getnchannels()
         raw = w.readframes(w.getnframes())
-    lib = _asr["lib"]
-    rec = make_wake_rec(lib, _asr["model"])   # 和线上完全一致的识别器
     fr = nch * 2
     step = int(SR * chunk_ms / 1000) * fr
-    ch = None
-    gain = 1.0
-    loud_pk = 0
-    last_voice = 0.0
-    last_part = ""
-    result = False
-    maxpk = 0
-    timeline = []
     saved_mode = STATE["mode"]
     with EV_LOCK:
         n0 = len(EVENTS)
-    for i, off in enumerate(range(0, len(raw), step)):
+    GATE_FLOOR = WAKE_GATE_FLOOR[0]
+    nf = -1.0
+    thr = GATE_FLOOR
+    gate = False
+    gate_t0 = 0.0
+    quiet = 0.0
+    gate_peak = 0
+    seg = bytearray()
+    gain = 1.0
+    loud_pk = 0
+    last_voice = 0.0
+    result = False
+    maxpk = 0
+    timeline = []
+    i = 0
+    for off in range(0, len(raw), step):
+        i += 1
         buf = raw[off:off + step]
         buf = buf[:len(buf) - (len(buf) % fr)]
         if not buf:
             break
+        t = i * chunk_ms / 1000.0
         arr = _mix_raw(buf, nch) if nch > 1 else array.array("h", buf)
-        if ch is None:
-            ch = 0
         pk = max((abs(v) for v in arr), default=0)
         maxpk = max(maxpk, pk)
         loud_pk = max(pk, int(loud_pk * 0.85))
-        t = (i + 1) * chunk_ms / 1000.0
         if pk > 350:
             last_voice = t
+        # ---- 门控（复刻 stream_wake 的廉价门控）----
+        if not gate:
+            if nf < 0:
+                nf = pk if pk < GATE_FLOOR else 300.0
+            elif pk < nf:
+                nf += (pk - nf) * 0.25
+            elif pk < nf * 2.5:
+                nf += (pk - nf) * 0.02
+            thr = GATE_FLOOR if nf * 2.2 < GATE_FLOOR else nf * 2.2
+            if pk <= thr:
+                continue
+            gate = True
+            gate_t0 = t
+            quiet = 0.0
+            gate_peak = 0
+            timeline.append([round(t, 1), "(gate open)", pk])
+        if pk > gate_peak:
+            gate_peak = pk
         if loud_pk > 600:
-            target = min(5.0, max(1.0, 24000.0 / loud_pk))
+            target = min(6.0, max(1.0, 24000.0 / loud_pk))
             gain += (target - gain) * 0.25
-        if t - last_voice > 2.5 and last_part:
-            lib.vosk_recognizer_reset(rec)
-            last_part = ""
-            loud_pk = 0
-            timeline.append([round(t, 1), "(reset)"])
-            continue
         mono = _scale(arr, gain) if gain > 1.05 else arr.tobytes()
-        lib.vosk_recognizer_accept_waveform(rec, mono, len(mono))
-        part = lib.vosk_recognizer_partial_result(rec).decode()
-        part = fix_text(json.loads(part).get("partial", "").replace(" ", ""))
-        if part and part != last_part:
-            last_part = part
-            timeline.append([round(t, 1), part, pk, round(gain, 1)])
-        if part and len(part) >= 2 and loud_pk >= 800:
-            r = handle_wake_text(part)
+        seg.extend(mono)
+        if pk <= thr * 0.5:
+            quiet += chunk_ms / 1000.0
+        else:
+            quiet = 0.0
+        gate_timeout = gate and (t - gate_t0) > 4.0
+        if quiet > 1.6 or gate_timeout:
+            # 闸关：整段送 sherpa 解码（与生产一致）
+            gate = False
+            pcm = bytes(seg)
+            seg.clear()
+            txt, dt = _sherpa_decode_pcm(pcm)
+            timeline.append([round(t, 1), "decode %r (%.2fs)" % (txt, dt)])
+            if txt and 2 <= len(txt) <= 40 and gate_peak >= 1200:
+                r = handle_wake_text(txt)
+                if r:
+                    result = r
+                    timeline.append([round(t, 1), "HIT", str(r)])
+                    break
+            quiet = 0.0
+            loud_pk = 0
+    # 文件结束时闸还开着（生产里 tinycap 会继续录到静音）：冲刷残余段
+    if gate and len(seg) > 0:
+        pcm = bytes(seg)
+        txt, dt = _sherpa_decode_pcm(pcm)
+        timeline.append([round(t, 1), "flush decode %r (%.2fs)" % (txt, dt)])
+        if txt and 2 <= len(txt) <= 40 and gate_peak >= 1200:
+            r = handle_wake_text(txt)
             if r:
                 result = r
                 timeline.append([round(t, 1), "HIT", str(r)])
-                break
-    lib.vosk_recognizer_free(rec)
     # 回放不能影响线上状态：模式和事件都还原
     STATE["mode"] = saved_mode
     with EV_LOCK:
         del EVENTS[n0:]
-    return {"channel": ch, "result": result, "timeline": timeline[-14:],
-            "dbg": {"nch": nch, "bytes": len(raw), "blocks": i + 1,
-                    "maxpk": maxpk, "partials": len(timeline)}}
+    return {"result": result, "timeline": timeline[-14:],
+            "dbg": {"nch": nch, "bytes": len(raw), "blocks": i,
+                    "maxpk": maxpk, "events": len(timeline)}}
 
 
 def wake_loop():
@@ -2285,7 +2347,10 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             n = int(self.headers.get("Content-Length") or 0)
-            body = json.loads(self.rfile.read(n).decode() or "{}") if n else {}
+            try:
+                body = json.loads(self.rfile.read(n).decode() or "{}") if n else {}
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                body = {}
             p = self.path
 
             if p.startswith("/api/config/save"):

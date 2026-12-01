@@ -9,20 +9,35 @@
 
 - 唤醒词「肥鱼肥鱼」，灭屏状态下也能唤醒并点亮屏幕
 - 触摸按钮唤醒；10 分钟无操作自动息屏，唤醒服务继续运行
-- 本地离线 ASR（Vosk），识别不上云
+- 本地离线 ASR（sherpa-onnx Zipformer CTC，Vosk 兜底），识别不上云
 - 全程设备端 TTS，用微软 Edge 朗读服务的流式协议，电脑不参与
 - 两套人设：大肥鱼（甜美女声）／梁圣（年轻霸总男声），语音指令可切换
 - 自绘音量条，音量固定 20%；看门狗崩溃自愈、断电重启自恢复
+- 日历三件套：闹钟（到点播报）、备忘录、日程，语音/控制中心双通道管理
+
+## 更新日志
+
+**v0.60（2026-12-01）**：唤醒识别从 Vosk 流式升级为 sherpa-onnx Zipformer CTC
+整段解码（修漏唤醒）；CTC 末尾静音冲刷修识别不全；麦克风按钮卡红修复；
+API 建的闹钟时间归一化（此前永远不会响）。
+
+**v0.59（2026-12-01）**：修复按钮路径重复上屏；新增指令词同音纠错表。
+
+完整版本历史见 [CHANGELOG.md](CHANGELOG.md)（0.1 起每次推送递增一个小版本）。
 
 ## 架构
 
 ```
-麦克风 → tinycap (4 通道) → Vosk 本地识别 → 意图分流
+麦克风 → tinycap (4 通道) → 能量门控 → sherpa-onnx CTC 整段识别 → 意图分流
                                               ├─ 人设切换 → 本地 TTS 播报
                                               └─ DeepSeek API → 设备端 TTS → 播放
 ```
 
-设备端三个常驻进程：
+唤醒走能量门控：安静时只查四路峰值（几乎零开销），有人声开闸累积音频，
+静音 1.6s 或 4s 超时关闸，整段送 sherpa 解码，命中唤醒词立即响应。
+sherpa 不可用时自动降级 Vosk。
+
+设备端常驻进程：
 
 | 进程 | 作用 |
 |---|---|
@@ -37,13 +52,17 @@
 ```
 asr/
   service.py           主服务（ASR / 唤醒 / TTS / API）
+  planner.py           闹钟/备忘录/日程存储与解析
   edge_tts_lite.py     纯标准库实现的 Edge TTS WebSocket 客户端
   sec_ms_gec.py        微软 Sec-MS-GEC 请求签名
   ctl.py               命令行调试工具
   py.sh                Termux Python 启动器
+  test_wake_logic.py   唤醒判定离线单测（22 例）
+  test_planner.py      日历三件套 CRUD + 触发链路自测
   *.py                 各类诊断/自测脚本
 apk/
-  src/.../MainActivity.java   桌面应用
+  src/.../MainActivity.java   桌面应用入口
+  src/.../SherpaASRService.java  sherpa-onnx 原生 ASR 服务（:8898）
   assets/index.html           界面与交互逻辑
 boot/
   dafeiyu_boot.sh      开机自启
@@ -66,8 +85,8 @@ docs/自测报告.md        完整的实测记录
 
 | 依赖 | 说明 |
 |---|---|
-| Vosk 中文小模型 | `vosk-model-small-cn`，放到设备的 `model/` |
-| `libvosk_android.so` | 对应架构的 Vosk 原生库 |
+| sherpa-onnx 中文流式模型 | `sherpa-onnx-streaming-zipformer-small-ctc-zh-int8`（主识别器，含 silero VAD） |
+| `libvosk_android.so` + Vosk 小模型 | Vosk 兜底识别器（sherpa 不可用时降级） |
 | Termux Python 3 | 设备端解释器 |
 | Android SDK 8.1 | 仅重新编译桌面 APK 时需要 |
 
