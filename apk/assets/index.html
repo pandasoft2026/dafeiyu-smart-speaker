@@ -124,8 +124,8 @@
 
   /* 顶部下拉菜单（安卓快捷设置风格） */
   .qshandle { position:fixed; top:0; left:50%; transform:translateX(-50%);
-    width:52px; height:6px; border-radius:0 0 4px 4px; background:#7E9BB3;
-    cursor:pointer; z-index:95; opacity:.85; }
+    width:64px; height:7px; border-radius:0 0 4px 4px; background:#7E9BB3;
+    cursor:pointer; z-index:95; opacity:.9; }
   .qsback { position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(15,35,55,.38);
     opacity:0; pointer-events:none; transition:opacity .22s; z-index:96; }
   .qsback.on { opacity:1; pointer-events:auto; }
@@ -1529,6 +1529,18 @@ setTimeout(refreshMonitor, 500);
   function close(){ qs.classList.remove('on'); back.classList.remove('on'); }
   handle.addEventListener('click', function(){ qs.classList.contains('on') ? close() : open(); });
   back.addEventListener('click', close);
+  // 安卓习惯：从屏幕顶部下划打开菜单（抓手条太细不好点，手势兜底）
+  var tsy = null;
+  document.addEventListener('touchstart', function(e){
+    if (tsy !== null) return;
+    var t = e.touches[0];
+    if (t.clientY < 60) tsy = t.clientY;
+  }, {passive:true});
+  document.addEventListener('touchmove', function(e){
+    if (tsy === null) return;
+    if (e.touches[0].clientY - tsy > 25) { open(); tsy = null; }
+  }, {passive:true});
+  document.addEventListener('touchend', function(){ tsy = null; });
   // 上划面板收起（也支持鼠标向下拖）
   var sy = null;
   qs.addEventListener('touchstart', function(e){ sy = e.touches[0].clientY; }, {passive:true});
