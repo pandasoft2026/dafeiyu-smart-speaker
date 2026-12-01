@@ -1506,7 +1506,8 @@ function renderMarket(d){
   if (d.market_at) {
     var tm = new Date(d.market_at * 1000);
     mt.textContent = ('0' + tm.getHours()).slice(-2) + ':'
-      + ('0' + tm.getMinutes()).slice(-2);
+      + ('0' + tm.getMinutes()).slice(-2) + ':'
+      + ('0' + tm.getSeconds()).slice(-2);
     mt.style.display = '';
   } else {
     mt.style.display = 'none';
