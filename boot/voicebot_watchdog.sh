@@ -47,12 +47,11 @@ restart() {
 sleep 45
 
 while true; do
-  alive=$(ps -A -o ARGS | grep -c '[p]ython3 service')
+  # 判据只用 netstat：busybox ps 看不到 Termux 的 python 进程（实测
+  # alive 永远 0，每 30 秒误判一次拉起循环）。端口在听 = 健康。
   listen=$(netstat -tln 2>/dev/null | grep -c ':8899')
-  if [ "$alive" -eq 0 ]; then
-    restart "service.py 不在了"
-  elif [ "$listen" -eq 0 ]; then
-    restart "service.py 在但 8899 没在听（疑似卡死）"
+  if [ "$listen" -eq 0 ]; then
+    restart "8899 没在听（进程不在或卡死）"
   fi
   # 日志别无限长：超过 3MB 只留最后 300KB。这东西要常开几个月，
   # 不裁剪的话光日志就能把 /data 填满。
