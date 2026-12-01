@@ -44,8 +44,13 @@
 
   /* 行情条：只留 4 个关键指标，1 行 4 列，字号不小于状态 chip 的 18px */
   .market-bar {
-    flex:0 0 28px; height:28px; display:grid; grid-template-columns:repeat(5, 1fr);
+    flex:0 0 28px; height:28px; display:grid; grid-template-columns:repeat(5, 1fr) auto;
     grid-template-rows:1fr; column-gap:6px; align-items:center;
+  }
+  /* 行情抓取时间：最右侧低调灰字，不与指标抢视线 */
+  .mkt-time {
+    font-size:13px; font-weight:700; color:#8FAABE; white-space:nowrap;
+    text-align:right; font-variant-numeric:tabular-nums; align-self:center;
   }
   .mkt {
     display:flex; align-items:baseline; gap:6px; white-space:nowrap;
@@ -1482,6 +1487,19 @@ function renderMarket(d){
     nd.p.textContent = fmtPx(it.price);
     nd.c.textContent = fmtPct(it.pct);
     nd.c.className = 'c ' + mktClass(it.pct);
+  }
+  // 行情抓取时间：服务端成功跑完一次所有行情数据的时间戳（market_at），
+  // 不区分休市——只看数据是什么时候抓到的。取不到就隐藏。
+  var mt = document.getElementById('mktTime');
+  if (!mt) { mt = document.createElement('div'); mt.id = 'mktTime';
+    mt.className = 'mkt-time'; bar.appendChild(mt); }
+  if (d.market_at) {
+    var tm = new Date(d.market_at * 1000);
+    mt.textContent = ('0' + tm.getHours()).slice(-2) + ':'
+      + ('0' + tm.getMinutes()).slice(-2);
+    mt.style.display = '';
+  } else {
+    mt.style.display = 'none';
   }
   var w = d.weather || {};
   // 天气现象 → 色类
