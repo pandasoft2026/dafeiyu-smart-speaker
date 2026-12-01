@@ -1525,7 +1525,16 @@ setTimeout(refreshMonitor, 500);
   var qs = document.getElementById('qs');
   var back = document.getElementById('qsback');
   var handle = document.getElementById('qshandle');
-  function open(){ qs.classList.add('on'); back.classList.add('on'); }
+  function open(){ qs.classList.add('on'); back.classList.add('on'); syncVol(); }
+  // 真实音量同步：按键调过音量时配置文件不知道，必须问系统
+  function syncVol(){
+    fetch(API + '/api/volume', {cache:'no-store'}).then(function(r){ return r.json(); })
+      .then(function(d){
+        if (d.volume === null || d.volume === undefined) return;
+        vol.value = d.volume;
+        document.getElementById('qsVolV').textContent = d.volume;
+      }).catch(function(){});
+  }
   function close(){ qs.classList.remove('on'); back.classList.remove('on'); }
   handle.addEventListener('click', function(){ qs.classList.contains('on') ? close() : open(); });
   back.addEventListener('click', close);

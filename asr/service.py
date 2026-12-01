@@ -12,7 +12,7 @@ HTTP:
 
 语音唤醒：常驻分片监听，命中"肥鱼肥鱼""你好肥鱼""召唤梁圣""召唤大肥鱼"
 """
-import ctypes, hashlib, json, os, struct, subprocess, sys, threading, time, traceback, wave, array, collections
+import ctypes, hashlib, json, os, re, struct, subprocess, sys, threading, time, traceback, wave, array, collections
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, unquote
 from urllib.request import Request, urlopen
@@ -1730,11 +1730,12 @@ def apply_config():
     STATE["wake"] = _wake_on
     STATE["wake_off_at"] = 0.0 if _wake_on else time.time()
     touch_activity()
-    # 音量
+    # 音量（media 是脚本包装，Python 直调 exec 会 ENOEXEC，必须走 sh -c）
     try:
         vol = int(CFG.get("scene", {}).get("volume_music", 8))
-        subprocess.run(["media", "volume", "--stream", "3", "--set", str(vol)],
-                       capture_output=True)
+        subprocess.run(["/system/bin/sh", "-c",
+                       "media volume --stream 3 --set %d" % vol],
+                      capture_output=True, env=android_env())
     except Exception:
         pass
     # 亮度（控制中心下拉菜单滑块）
@@ -2235,6 +2236,19 @@ class H(BaseHTTPRequestHandler):
                 self.wfile.write(data)
             except Exception as e:
                 self._send({"err": "no control page: %s" % e}, 404)
+            return
+        if self.path.startswith("/api/volume"):
+            # 真实音量（按键调过的话配置文件不知道，必须问系统）。
+            # media 是脚本包装，Python 直调 exec 会 ENOEXEC，必须走 sh -c。
+            try:
+                p = subprocess.run(["/system/bin/sh", "-c",
+                                   "media volume --stream 3 --get"],
+                                  capture_output=True, text=True, timeout=5,
+                                  env=android_env())
+                m = re.search(r"volume is (\d+)", p.stdout)
+                self._send({"volume": int(m.group(1)) if m else None})
+            except Exception as e:
+                self._send({"err": str(e)}, 500)
             return
         if self.path.startswith("/api/config"):
             c = _cfgmod.load() if _cfgmod else {}
