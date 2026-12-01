@@ -37,12 +37,21 @@ case "$(cat "$NODE" 2>/dev/null)" in
   *) charged=1 ;;                             # Charger enable
 esac
 log "初始充电状态 charged=$charged"
+hb=0
 
 while true; do
   read_conf               # 每轮重读，改配置即时生效
   cap=$(cat "$CAP" 2>/dev/null)
   sta=$(cat "$STA" 2>/dev/null)
   [ -z "$cap" ] && { sleep 30; continue; }
+
+  # 心跳：静默期（停充且电量在 LO~HI 之间）什么动作都不做，
+  # 没有日志用户会以为守护挂了（2026-12-01 踩过）。每 10 分钟记一次状态。
+  hb=$((hb + 1))
+  if [ "$hb" -ge 20 ]; then
+    hb=0
+    log "心跳 电量${cap}% 状态:$sta 充电开关:$([ "$charged" -eq 1 ] && echo 开 || echo 停)"
+  fi
 
   if [ "$cap" -ge "$HI" ] && [ "$charged" -eq 1 ]; then
     echo 0 > "$NODE" 2>/dev/null
