@@ -1566,7 +1566,8 @@ setTimeout(refreshMonitor, 500);
     clearTimeout(bTimer);
     bTimer = setTimeout(function(){
       api('/api/config/save', {ui:{brightness_adj:Number(bright.value)}}).then(function(){
-        document.getElementById('qsBrightV').textContent = Number(bright.value).toFixed(2);
+        document.getElementById('qsBrightV').textContent =
+          Math.round((Number(bright.value) + 1) / 2 * 100) + '%';
       });
     }, 500);
   }
@@ -1579,7 +1580,7 @@ setTimeout(refreshMonitor, 500);
     }, 500);
   }
   bright.addEventListener('input', function(){
-    document.getElementById('qsBrightV').textContent = Number(bright.value).toFixed(2);
+    document.getElementById('qsBrightV').textContent = Math.round((Number(bright.value)+1)/2*100)+'%';
     saveBright();
   });
   vol.addEventListener('input', function(){
@@ -1591,7 +1592,7 @@ setTimeout(refreshMonitor, 500);
       var ba = (c.ui || {}).brightness_adj;
       if (ba !== undefined && ba !== null && ba !== '') {
         bright.value = ba;
-        document.getElementById('qsBrightV').textContent = Number(ba).toFixed(2);
+        document.getElementById('qsBrightV').textContent = Math.round((Number(ba)+1)/2*100)+'%';
       }
       var vm = (c.scene || {}).volume_music;
       if (vm !== undefined && vm !== null && vm !== '') {

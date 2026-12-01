@@ -461,16 +461,22 @@ def android_env():
 
 
 def apply_brightness():
-    """亮度：开自动亮度 + 基准调暗（基准值从配置读，控制中心可调）。"""
+    """亮度：滑块 ui.brightness_adj（-1~1）直接映射成手动亮度 0~255。
+
+    自动亮度模式（screen_brightness_mode=1）下背光由光线传感器驱动，
+    adj 只微调曲线——室内光稳定时滑动几乎无感（用户反馈"亮度控件是摆设"）。
+    改为手动模式：滑块即所见，mode=0 + screen_brightness 直接写。
+    """
     adj = -0.5
     try:
         if _cfgmod:
             adj = float(_cfgmod.load().get("ui", {}).get("brightness_adj", -0.5))
     except Exception:
         pass
-    cmds = ("settings put system screen_brightness_mode 1",
-            "settings put system screen_auto_brightness_adj %s" % adj,
-            "settings put system screen_brightness 60")
+    adj = max(-1.0, min(1.0, adj))
+    bright = int(round((adj + 1.0) / 2.0 * 255))
+    cmds = ("settings put system screen_brightness_mode 0",
+            "settings put system screen_brightness %d" % bright)
     for c in cmds:
         try:
             subprocess.Popen(["/system/bin/sh", "-c", c],
@@ -478,7 +484,7 @@ def apply_brightness():
                              env=android_env())
         except Exception:
             pass
-    log("亮度：自动模式 + 基准 %s" % adj)
+    log("亮度：手动 %d（adj=%s）" % (bright, adj))
 
 
 def screen_on():
