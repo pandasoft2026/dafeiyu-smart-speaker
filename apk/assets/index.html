@@ -1558,50 +1558,37 @@ setTimeout(refreshMonitor, 500);
     if (e.touches[0].clientY - sy < -40) { close(); sy = null; }
   }, {passive:true});
   qs.addEventListener('touchend', function(){ sy = null; });
-  // 滑块初值 + 联动保存（防抖 500ms）
+  // 滑块初值 + 联动保存
   var bright = document.getElementById('qsBright');
   var vol = document.getElementById('qsVol');
-  var vTimer = null;
-  function postBright(){
-    api('/api/config/save', {ui:{brightness_adj:Number(bright.value)}});
-    document.getElementById('qsBrightV').textContent =
-      Math.round((Number(bright.value) + 1) / 2 * 100) + '%';
+  var bTimer = null, vTimer = null;
+  // 快路径：直调 Java 系统 API（@JavascriptInterface），绕过 HTTP→Python→subprocess
+  // 慢路径：防抖 HTTP 保存配置到磁盘（持久化，不阻塞操作）
+  function hasAndroid(){ return window.Android && typeof Android.setVolumeDirect === 'function'; }
+  function saveBright(){
+    clearTimeout(bTimer);
+    bTimer = setTimeout(function(){
+      api('/api/config/save', {ui:{brightness_adj:Number(bright.value)}});
+    }, 400);
   }
-  function postVol(){
-    api('/api/config/save', {scene:{volume_music:Number(vol.value)}});
-    document.getElementById('qsVolV').textContent = vol.value;
-  }
-  // 亮度：拖动中跟手 —— 首次立即生效，之后 150ms 内合并，松手补终值。
-  // （原来 500ms 防抖，松手后半秒屏幕才变，体感明显延迟）
-  function tLeading(fn, ms){
-    var last = 0, timer = null, pendingArgs = null;
-    return function(){
-      var now = Date.now(), args = arguments;
-      if (now - last >= ms) {
-        last = now;
-        fn.apply(null, args);
-      } else {
-        pendingArgs = args;
-        clearTimeout(timer);
-        timer = setTimeout(function(){
-          last = Date.now();
-          fn.apply(null, pendingArgs);
-          pendingArgs = null;
-        }, ms - (now - last));
-      }
-    };
-  }
-  var saveBright = tLeading(postBright, 150);
   function saveVol(){
     clearTimeout(vTimer);
-    vTimer = setTimeout(postVol, 120);
+    vTimer = setTimeout(function(){
+      api('/api/config/save', {scene:{volume_music:Number(vol.value)}});
+    }, 400);
   }
   bright.addEventListener('input', function(){
-    document.getElementById('qsBrightV').textContent = Math.round((Number(bright.value)+1)/2*100)+'%';
+    var v = Number(bright.value);
+    document.getElementById('qsBrightV').textContent = Math.round((v+1)/2*100)+'%';
+    // 快路径：直调 Java，亮度即时变
+    if (hasAndroid()) Android.setBrightnessDirect(v);
     saveBright();
   });
   vol.addEventListener('input', function(){
-    document.getElementById('qsVolV').textContent = vol.value;
+    var v = Number(vol.value);
+    document.getElementById('qsVolV').textContent = v;
+    // 快路径：直调 Java，音量即时变
+    if (hasAndroid()) Android.setVolumeDirect(v);
     saveVol();
   });
   fetch(API + '/api/config', {cache:'no-store'}).then(function(r){ return r.json(); })
