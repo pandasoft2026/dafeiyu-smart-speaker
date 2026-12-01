@@ -27,7 +27,10 @@ javac --release 8 -encoding UTF-8 -classpath "$ANDROID_JAR" -d build/classes @bu
 find build/classes -name "*.class" | head -5
 
 echo "[3/5] 转 dex"
-"$JAVA_HOME/bin/java.exe" -cp "$BT/lib/dx.jar" com.android.dx.command.Main --dex --output=build/classes.dex build/classes
+# --min-sdk-version=26：sherpa-onnx Java 绑定（JDK17 javac）会编出
+# invokedynamic 字节码，老 dx 默认按 min-sdk=1 拒绝；本设备 Android 8.1
+# （API 27）原生支持 indy，必须显式放行，否则 dex 转换必挂。
+"$JAVA_HOME/bin/java.exe" -cp "$BT/lib/dx.jar" com.android.dx.command.Main --dex --min-sdk-version=26 --output=build/classes.dex build/classes
 
 echo "[4/5] 合成 APK"
 cp base.apk app-unsigned.apk

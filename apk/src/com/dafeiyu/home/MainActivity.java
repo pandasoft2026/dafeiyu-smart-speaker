@@ -21,12 +21,33 @@ import android.webkit.WebViewClient;
 public class MainActivity extends Activity {
     private WebView web;
     private AudioManager am;
+    private SherpaASRService sherpaSvc;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
         am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+
+        // 先加载 sherpa 原生库，再创建服务（避免类加载时 native 链接崩溃）
+        try {
+            System.loadLibrary("onnxruntime");
+            System.loadLibrary("sherpa-onnx-c-api");
+            System.loadLibrary("sherpa-onnx-cxx-api");
+            System.loadLibrary("sherpa-onnx-jni");
+            android.util.Log.i("DFY", "sherpa .so 加载成功");
+        } catch (Throwable e) {
+            android.util.Log.e("DFY", "sherpa .so 加载失败: " + e);
+        }
+
+        // 启动原生 sherpa-onnx ASR 服务（端口 8898）
+        sherpaSvc = new SherpaASRService(this);
+        new Thread(new Runnable() {
+            public void run() {
+                sherpaSvc.start();
+            }
+        }).start();
+
         // 打开 WebView 远程调试：出问题能直接连上去看真实状态
         WebView.setWebContentsDebuggingEnabled(true);
         watchVolume();

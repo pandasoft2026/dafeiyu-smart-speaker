@@ -1561,23 +1561,40 @@ setTimeout(refreshMonitor, 500);
   // 滑块初值 + 联动保存（防抖 500ms）
   var bright = document.getElementById('qsBright');
   var vol = document.getElementById('qsVol');
-  var bTimer = null, vTimer = null;
-  function saveBright(){
-    clearTimeout(bTimer);
-    bTimer = setTimeout(function(){
-      api('/api/config/save', {ui:{brightness_adj:Number(bright.value)}}).then(function(){
-        document.getElementById('qsBrightV').textContent =
-          Math.round((Number(bright.value) + 1) / 2 * 100) + '%';
-      });
-    }, 500);
+  var vTimer = null;
+  function postBright(){
+    api('/api/config/save', {ui:{brightness_adj:Number(bright.value)}});
+    document.getElementById('qsBrightV').textContent =
+      Math.round((Number(bright.value) + 1) / 2 * 100) + '%';
   }
+  function postVol(){
+    api('/api/config/save', {scene:{volume_music:Number(vol.value)}});
+    document.getElementById('qsVolV').textContent = vol.value;
+  }
+  // 亮度：拖动中跟手 —— 首次立即生效，之后 150ms 内合并，松手补终值。
+  // （原来 500ms 防抖，松手后半秒屏幕才变，体感明显延迟）
+  function tLeading(fn, ms){
+    var last = 0, timer = null, pendingArgs = null;
+    return function(){
+      var now = Date.now(), args = arguments;
+      if (now - last >= ms) {
+        last = now;
+        fn.apply(null, args);
+      } else {
+        pendingArgs = args;
+        clearTimeout(timer);
+        timer = setTimeout(function(){
+          last = Date.now();
+          fn.apply(null, pendingArgs);
+          pendingArgs = null;
+        }, ms - (now - last));
+      }
+    };
+  }
+  var saveBright = tLeading(postBright, 150);
   function saveVol(){
     clearTimeout(vTimer);
-    vTimer = setTimeout(function(){
-      api('/api/config/save', {scene:{volume_music:Number(vol.value)}}).then(function(){
-        document.getElementById('qsVolV').textContent = vol.value;
-      });
-    }, 500);
+    vTimer = setTimeout(postVol, 120);
   }
   bright.addEventListener('input', function(){
     document.getElementById('qsBrightV').textContent = Math.round((Number(bright.value)+1)/2*100)+'%';
