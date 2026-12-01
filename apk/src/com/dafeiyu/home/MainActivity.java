@@ -218,6 +218,146 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** 重启设备：直调 Java Runtime.exec("reboot")，绕过 HTTP→Python→subprocess */
+    @JavascriptInterface
+    public void rebootDevice() {
+        try {
+            Runtime.getRuntime().exec("reboot");
+        } catch (Exception e) {
+            android.util.Log.e("DFY", "rebootDevice err: " + e);
+        }
+    }
+
+    /** 关机：直调 Java Runtime.exec("reboot -p") */
+    @JavascriptInterface
+    public void shutdownDevice() {
+        try {
+            Runtime.getRuntime().exec("reboot -p");
+        } catch (Exception e) {
+            android.util.Log.e("DFY", "shutdownDevice err: " + e);
+        }
+    }
+
+    /** 读真实系统音量：直调 AudioManager，绕过 HTTP→Python→media volume --get */
+    @JavascriptInterface
+    public int getVolume() {
+        if (am == null) return -1;
+        try {
+            return am.getStreamVolume(AudioManager.STREAM_MUSIC);
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** 读系统监控数据：直读 /proc，绕过 HTTP→Python 整条链路 */
+    @JavascriptInterface
+    public String getMonitor() {
+        try {
+            return readMonitorJson();
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+
+    private static long[] prevCpu = null;  // [total, idle]
+
+    private String readMonitorJson() {
+        StringBuilder sb = new StringBuilder("{");
+        // CPU：两次 /proc/stat 差值
+        try {
+            java.io.BufferedReader br = new java.io.BufferedReader(
+                new java.io.FileReader("/proc/stat"));
+            String line = br.readLine();
+            br.close();
+            if (line != null) {
+                String[] parts = line.split("\\s+");
+                long[] vals = new long[8];
+                for (int i = 0; i < 8 && i + 1 < parts.length; i++)
+                    vals[i] = Long.parseLong(parts[i + 1]);
+                long idle = vals[3] + (vals.length > 4 ? vals[4] : 0);
+                long total = 0;
+                for (long v : vals) total += v;
+                Float cpu = null;
+                if (prevCpu != null && total > prevCpu[0]) {
+                    long dt = total - prevCpu[0], di = idle - prevCpu[1];
+                    cpu = dt > 0 ? Math.round(100f * (dt - di) / dt * 10) / 10f : 0f;
+                }
+                prevCpu = new long[]{total, idle};
+                if (cpu != null)
+                    sb.append("\"cpu\":").append(cpu).append(",");
+            }
+        } catch (Exception e) {}
+        // RAM
+        try {
+            java.io.BufferedReader br = new java.io.BufferedReader(
+                new java.io.FileReader("/proc/meminfo"));
+            long memTotal = 0, memAvail = 0;
+            String l;
+            while ((l = br.readLine()) != null) {
+                if (l.startsWith("MemTotal:")) memTotal = Long.parseLong(l.split("\\s+")[1]);
+                else if (l.startsWith("MemAvailable:")) memAvail = Long.parseLong(l.split("\\s+")[1]);
+            }
+            br.close();
+            if (memTotal > 0) {
+                long used = memTotal - memAvail;
+                int pct = memTotal > 0 ? (int)(used * 100 / memTotal) : 0;
+                sb.append("\"ram\":{\"used\":").append(used / 1024)
+                  .append(",\"total\":").append(memTotal / 1024)
+                  .append(",\"pct\":").append(pct).append("},");
+            }
+        } catch (Exception e) {}
+        // 磁盘
+        try {
+            android.os.StatFs sf = new android.os.StatFs("/data");
+            long bsize = sf.getBlockSizeLong();
+            long total = sf.getBlockCountLong() * bsize;
+            long avail = sf.getAvailableBlocksLong() * bsize;
+            long used = total - avail;
+            int pct = total > 0 ? (int)(used * 100 / total) : 0;
+            sb.append("\"disk\":{\"used\":").append(used / 1073741824.0)
+              .append(",\"total\":").append(total / 1073741824.0)
+              .append(",\"pct\":").append(pct).append("},");
+        } catch (Exception e) {}
+        // 电池
+        try {
+            java.io.BufferedReader br = new java.io.BufferedReader(
+                new java.io.FileReader("/sys/class/power_supply/battery/capacity"));
+            String cap = br.readLine();
+            br.close();
+            if (cap != null) {
+                int b = Integer.parseInt(cap.trim());
+                sb.append("\"battery\":").append(b).append(",");
+            }
+        } catch (Exception e) {}
+        // 温度
+        try {
+            java.io.File tz = new java.io.File("/sys/class/thermal/thermal_zone0");
+            if (tz.exists()) {
+                java.io.BufferedReader br = new java.io.BufferedReader(
+                    new java.io.FileReader(tz.getPath() + "/temp"));
+                String t = br.readLine();
+                br.close();
+                if (t != null) {
+                    int milli = Integer.parseInt(t.trim());
+                    sb.append("\"temp\":").append(milli / 1000.0).append(",");
+                }
+            }
+        } catch (Exception e) {}
+        // 运行时间
+        try {
+            java.io.BufferedReader br = new java.io.BufferedReader(
+                new java.io.FileReader("/proc/uptime"));
+            String u = br.readLine();
+            br.close();
+            if (u != null) {
+                double up = Double.parseDouble(u.split("\\s+")[0]);
+                sb.append("\"uptime\":").append((int)up).append("}");
+            }
+        } catch (Exception e) {}
+        if (sb.charAt(sb.length() - 1) == '{') sb.append("}");
+        return sb.toString();
+    }
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         if (ev.getAction() == MotionEvent.ACTION_DOWN) poke();

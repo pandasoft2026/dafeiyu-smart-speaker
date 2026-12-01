@@ -1485,10 +1485,21 @@ function setBar(id, pct, mode){
   }
 }
 function refreshMonitor(){
+  // 快路径：直调 Java 读 /proc，绕过 HTTP→Python
+  if (window.Android && typeof Android.getMonitor === 'function') {
+    try {
+      var j = JSON.parse(Android.getMonitor());
+      _renderMonitor(j);
+      return;
+    } catch(e) {}
+  }
+  // 慢路径：HTTP
   return fetch(API + '/api/monitor', {cache:'no-store'})
     .then(function(r){ return r.json(); })
-    .then(function(j){
-      var d = j.disk, m = j.ram, c = j.cpu, b = j.battery, t = j.temp;
+    .then(function(j){ _renderMonitor(j); });
+}
+function _renderMonitor(j){
+  var d = j.disk, m = j.ram, c = j.cpu, b = j.battery, t = j.temp;
       if (d) {
         document.getElementById('monDisk').textContent = d.used+'/'+d.total+'G '+d.pct+'%';
         setBar('monDiskBar', d.pct);
@@ -1515,7 +1526,6 @@ function refreshMonitor(){
         document.getElementById('batTxt').textContent = b + '%';
         if (b < 30) icon.classList.add('low'); else icon.classList.remove('low');
       }
-    }).catch(function(){ /* 单次失败保留上次值 */ });
 }
 setInterval(refreshMonitor, 2000);
 setTimeout(refreshMonitor, 500);
@@ -1528,6 +1538,14 @@ setTimeout(refreshMonitor, 500);
   function open(){ qs.classList.add('on'); back.classList.add('on'); syncVol(); }
   // 真实音量同步：按键调过音量时配置文件不知道，必须问系统
   function syncVol(){
+    // 快路径：直调 Java AudioManager，绕过 HTTP→Python→media volume --get
+    if (hasAndroid()) {
+      try {
+        var v = Android.getVolume();
+        if (v >= 0) { vol.value = v; document.getElementById('qsVolV').textContent = v; return; }
+      } catch(e) {}
+    }
+    // 慢路径：HTTP
     fetch(API + '/api/volume', {cache:'no-store'}).then(function(r){ return r.json(); })
       .then(function(d){
         if (d.volume === null || d.volume === undefined) return;
@@ -1606,12 +1624,14 @@ setTimeout(refreshMonitor, 500);
     }).catch(function(){});
   document.getElementById('qsReboot').addEventListener('click', function(){
     if (!confirm('确定重启设备？语音服务会中断几秒。')) return;
+    if (hasAndroid()) { Android.rebootDevice(); return; }
     api('/api/system/reboot', {}).then(function(d){
       if (!d.ok) alert('重启失败：' + (d.err || ''));
     });
   });
   document.getElementById('qsShutdown').addEventListener('click', function(){
     if (!confirm('确定关机？')) return;
+    if (hasAndroid()) { Android.shutdownDevice(); return; }
     api('/api/system/shutdown', {}).then(function(d){
       if (!d.ok) alert('关机失败：' + (d.err || ''));
     });
@@ -1750,7 +1770,7 @@ function refreshMarket(){
       }
     }, ok ? 800 : 2200);
     setTimeout(function(){ poll(); }, 1200);
-    setInterval(health, 8000);
+    setInterval(health, 30000);
     // 用量横条已在 boot 最外层独立刷新（见上），这里有兜底但不重复首拉
     // 顶栏行情：启动拉一次，之后每 10 秒
     refreshMarket();
