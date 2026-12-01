@@ -104,31 +104,13 @@ def log(*a):
 _CPU_SAMPLE = {}     # 上次 /proc/stat 采样，用于算 CPU 占用率
 
 
-_LAT = {"ms": None, "at": 0.0}      # 网络延迟缓存（30s），monitor 每 2s 一拉
+_LLM_LAT = {"ms": None}       # 最近一次 LLM API 调用耗时（毫秒）
 
 
 def _net_latency():
-    """测到外网的往返延迟（HEAD www.baidu.com，3s 超时）。
-    30 秒缓存一次：monitor 2 秒一拉，不能每次都打外网。
-    注意：401/403 这类"有响应"不算失败——网络通就是通。"""
-    now = time.time()
-    if _LAT["ms"] is not None and now - _LAT["at"] < 30:
-        return _LAT["ms"]
-    try:
-        t0 = time.time()
-        req = Request("https://www.baidu.com/", method="HEAD",
-                      headers={"User-Agent": "curl/8"})
-        try:
-            with urlopen(req, timeout=3) as r:
-                r.read(64)
-        except HTTPError as e:
-            if e.code >= 500 or e.code == 408:
-                raise            # 5xx/超时才算失败；4xx 也是"网络通"
-        _LAT["ms"] = round((time.time() - t0) * 1000)
-    except Exception:
-        _LAT["ms"] = None
-    _LAT["at"] = time.time()
-    return _LAT["ms"]
+    """网络延迟 = 最近一次调取大模型 API 的往返耗时（ask_deepseek 里记录）。
+    没调用过就返回 None，前端显示「—」。"""
+    return _LLM_LAT["ms"]
 
 
 def _system_monitor():
@@ -1923,6 +1905,7 @@ def ask_deepseek(text, history=None):
         with urlopen(req, timeout=timeout) as r:
             d = json.loads(r.read().decode())
         _record_usage(d.get("usage"))
+        _LLM_LAT["ms"] = round((time.time() - t0) * 1000)   # 供监控面板显示
         ans = d["choices"][0]["message"]["content"].strip()
     except URLError as e:
         ans = "网络好像不太通呢，%s" % e
@@ -2034,6 +2017,7 @@ def ask_deepseek_stream(text, on_sentence=None, history=None):
             idx += 1
         ans = "".join(full).strip()
         dt = time.time() - t0
+        _LLM_LAT["ms"] = round(dt * 1000)   # 供监控面板显示
         log("deepseek 流式 首句 %.2fs 全文 %.2fs" % (first_dt, dt))
         return ans, first_dt, dt
     except Exception as e:

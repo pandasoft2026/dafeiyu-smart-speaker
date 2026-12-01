@@ -528,11 +528,10 @@
       <div class="mon" id="mon">
         <div class="mbody">
           <div class="mh"><b>系统监控</b><span class="live" id="monLive">● 2s</span></div>
-          <div class="mrow"><span class="mk">存储</span><span class="mv" id="monDisk" style="flex:1;text-align:left">—</span></div>
-          <div class="mrow"><span class="mk">内存</span><span class="mv" id="monRam" style="flex:1;text-align:left">—</span></div>
-          <div class="mrow"><span class="mk">CPU</span><span class="mv" id="monCpu" style="flex:1;text-align:left">—</span></div>
-          <div class="mrow"><span class="mk">延迟</span><span class="mv" id="monLat" style="flex:1;text-align:left">—</span></div>
-          <div class="mrow"><span class="mk">温度</span><span class="mv" id="monTemp" style="flex:1;text-align:left">—</span></div>
+          <div class="mrow"><span class="mk">存储</span><span class="mb"><i id="monDiskBar"></i></span><span class="mv" id="monDisk">—</span></div>
+          <div class="mrow"><span class="mk">内存</span><span class="mb"><i id="monRamBar"></i></span><span class="mv" id="monRam">—</span></div>
+          <div class="mrow"><span class="mk">CPU</span><span class="mb"><i id="monCpuBar"></i></span><span class="mv" id="monCpu">—</span></div>
+          <div class="mrow"><span class="mk">温度</span><span class="mv" id="monTemp" style="flex:1;text-align:left">—</span><span class="mk">延迟</span><span class="mv" id="monLat" style="flex:1;text-align:left">—</span></div>
         </div>
       </div>
     </div>
@@ -1490,16 +1489,22 @@ function refreshMonitor(){
     .then(function(r){ return r.json(); })
     .then(function(j){
       var d = j.disk, m = j.ram, c = j.cpu, b = j.battery, t = j.temp;
-      if (d) document.getElementById('monDisk').textContent =
-        d.used+'/'+d.total+'G '+d.pct+'%';
-      if (m) document.getElementById('monRam').textContent =
-        m.used+'/'+m.total+'M '+m.pct+'%';
-      if (c !== null && c !== undefined)
+      if (d) {
+        document.getElementById('monDisk').textContent = d.used+'/'+d.total+'G '+d.pct+'%';
+        setBar('monDiskBar', d.pct);
+      }
+      if (m) {
+        document.getElementById('monRam').textContent = m.used+'/'+m.total+'M '+m.pct+'%';
+        setBar('monRamBar', m.pct);
+      }
+      if (c !== null && c !== undefined) {
         document.getElementById('monCpu').textContent = c+'%';
-      // 网络延迟（云端往返，30s 缓存）
+        setBar('monCpuBar', c);
+      }
+      // 延迟 = 最近一次调取大模型 API 的耗时；没调用过显示「—」
       var lat = j.latency;
       document.getElementById('monLat').textContent =
-        (lat === null || lat === undefined) ? '超时' : lat+'ms';
+        (lat === null || lat === undefined) ? '—' : lat+'ms';
       if (t !== null && t !== undefined)
         document.getElementById('monTemp').textContent = t+'°C';
       // 右上角电池：填充宽度 + 内部数字，<30% 变红
