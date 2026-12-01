@@ -90,17 +90,20 @@ def _parse_day(s):
         return 0
     if "明天" in s or "明日" in s:
         return 1
-    if "后天" in s:
-        return 2
     if "大后天" in s:
         return 3
+    if "后天" in s:
+        return 2
     m = re.search(r"(下)?周([一二三四五六日天])", s)
     if m:
         target = 6 if m.group(2) == "天" else "一二三四五六日".index(m.group(2))
         cur = _now().tm_wday
         delta = (target - cur) % 7
         if m.group(1):
-            delta += 7 if delta else 7
+            # 「下周X」= 下一周的 X：本周的 X 已过就顺延一周。
+            # 只有 delta==0（今天恰好是 X）才加 7；其余 delta 已指向下周的 X。
+            if not delta:
+                delta = 7
         return delta
     m = re.search(r"(\d{1,2})[月/](\d{1,2})[号日]?", s)
     if m:
@@ -225,8 +228,8 @@ def _set_event(t):
     if off is None and hm is None:
         return None
     content = _strip_cmd(t, ["设置", "设", "添加", "日程", "安排", "计划", "帮我",
-                              "明天", "后天", "今天", "下周", "周", "早上", "上午",
-                              "下午", "晚上", "点", "半", "分", "的"])
+                              "明天", "后天", "今天", "下周", "本周", "周末",
+                              "早上", "上午", "下午", "晚上", "点", "半", "分", "的"])
     content = re.sub(r"[零〇一二两三四五六七八九十\d]+", "", content).strip("，,。 ")
     if not content:
         content = "待办"
