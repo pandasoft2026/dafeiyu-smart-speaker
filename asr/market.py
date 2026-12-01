@@ -36,6 +36,7 @@ SINA_CODES = [
 
 _cache = {"data": None, "at": 0.0}
 _weather_cache = {"data": None, "at": 0.0}
+_loc_cache = {"data": None, "at": 0.0}      # IP 定位缓存：6 小时
 _lock = threading.Lock()
 MARKET_TTL = 30.0
 WEATHER_TTL = 600.0
@@ -135,12 +136,34 @@ def _fetch_market():
     return {"items": items, "at": time.time(), "errors": errors}
 
 
+def _fetch_location():
+    """按公网 IP 定位当前城市与经纬度。免费无需 key，失败回退成都。
+    缓存 6 小时，避免每次天气刷新都打定位接口。"""
+    if _loc_cache["data"] and time.time() - _loc_cache["at"] < 21600:
+        return _loc_cache["data"]
+    fallback = {"city": "成都", "lat": 30.57, "lon": 104.07}
+    try:
+        # ip-api.com 免费版：中文城市 + 经纬度，明文 HTTP 即可
+        raw = _http("http://ip-api.com/json/?lang=zh-CN&fields=status,city,lat,lon",
+                    timeout=8).decode("utf-8", "replace")
+        d = json.loads(raw)
+        if d.get("status") == "success" and d.get("city"):
+            loc = {"city": d["city"], "lat": float(d["lat"]), "lon": float(d["lon"])}
+            _loc_cache["data"] = loc
+            _loc_cache["at"] = time.time()
+            return loc
+    except Exception:
+        pass
+    return fallback
+
+
 def _fetch_weather():
-    # 成都 30.57N 104.07E，当前天气 + 未来 5 天
-    url = ("https://api.open-meteo.com/v1/forecast?latitude=30.57&longitude=104.07"
+    # 位置由 IP 定位得到，失败回退成都 30.57N 104.07E
+    loc = _fetch_location()
+    url = ("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s"
            "&current=temperature_2m,relative_humidity_2m,weather_code"
            "&daily=weather_code,temperature_2m_max,temperature_2m_min"
-           "&forecast_days=5&timezone=Asia%2FShanghai")
+           "&forecast_days=5&timezone=Asia%%2FShanghai" % (loc["lat"], loc["lon"]))
     try:
         d = json.loads(_http(url, timeout=12).decode())
         cur = d.get("current", {})
@@ -166,11 +189,11 @@ def _fetch_weather():
         return {"temp": _num(str(cur.get("temperature_2m"))),
                 "desc": WMO.get(code, "—"),
                 "hum": cur.get("relative_humidity_2m"),
-                "city": "成都", "days": days,
+                "city": loc["city"], "days": days,
                 "at": time.time()}
     except Exception:
         return {"temp": None, "desc": "—", "hum": None,
-                "city": "成都", "days": [], "at": time.time()}
+                "city": _fetch_location()["city"], "days": [], "at": time.time()}
 
 
 def get_dashboard(force=False):

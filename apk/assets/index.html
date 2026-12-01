@@ -71,14 +71,29 @@
     gap:0; margin-top:2px; padding-top:2px;
     border-top:1px solid rgba(46,155,240,.14);   /* 与行情条之间的水平分隔线 */
   }
+  .wcity {
+    flex:0 0 auto; display:flex; align-items:center; gap:5px; padding-right:12px;
+    margin-right:4px; border-right:1px solid rgba(46,155,240,.18);
+    font-size:15px; font-weight:800; color:#3D7097; white-space:nowrap;
+  }
+  .wcity::before { content:''; width:7px; height:7px; border-radius:50%; background:#5B9BD5; }
   .wday {
     flex:1; display:flex; align-items:center; justify-content:center; gap:7px;
     font-size:16px; font-weight:800; color:#5A7F9B; white-space:nowrap;
   }
-  .wday .wd { color:#3D7097; }
-  .wday .wt { color:#C08030; }
-  .wday .wn { color:#20557B; font-variant-numeric:tabular-nums; }
-  .wday.today .wd { color:#D08020; }
+  /* 星期：统一字号字色，今天也不特殊染色，只加粗 */
+  .wday .wd { color:#5A7F9B; font-size:15px; }
+  .wday.today .wd { color:#5A7F9B; font-weight:900; }
+  /* 天气现象：每种气象不同字色 */
+  .wday .wt { font-size:15px; }
+  .wday .wt.w-sunny { color:#D98A0B; }      /* 晴-金 */
+  .wday .wt.w-cloudy { color:#6B8FA8; }     /* 多云-灰蓝 */
+  .wday .wt.w-overcast { color:#7A7F8C; }   /* 阴-灰 */
+  .wday .wt.w-rain { color:#2E7FC4; }       /* 雨-蓝 */
+  .wday .wt.w-snow { color:#3AA0B8; }       /* 雪-青 */
+  .wday .wt.w-fog { color:#9A86B5; }        /* 雾-紫 */
+  .wday .wt.w-thunder { color:#8B5CF6; }    /* 雷-紫亮 */
+  .wday .wn { color:#20557B; font-variant-numeric:tabular-nums; font-size:15px; }
   .logo { width:44px; height:44px; border-radius:14px; flex:0 0 44px; object-fit:cover; box-shadow:0 6px 16px rgba(46,155,240,.26); }
   .brand { font-size:26px; font-weight:900; letter-spacing:.5px; color:#0F3355; line-height:1.1; white-space:nowrap; }
   .sub { font-size:15px; color:#7C9FBA; font-weight:700; margin-left:6px; white-space:nowrap; }
@@ -327,8 +342,16 @@
   .sage .mkt .flat { color:#94A9BC; }
   .sage .weather-bar { border-top-color:rgba(216,178,106,.28); }
   .sage .weather-bar .wday { color:#C6D6E6; }
-  .sage .weather-bar .wd { color:#D9C184; }
-  .sage .weather-bar .wt { color:#E8C579; }
+  .sage .weather-bar .wcity { color:#E8C579; border-right-color:rgba(216,178,106,.3); }
+  .sage .weather-bar .wcity::before { background:#D9C184; }
+  .sage .weather-bar .wd { color:#C6D6E6; }   /* 深色主题星期也统一色 */
+  .sage .weather-bar .wt.w-sunny { color:#F5CE6E; }
+  .sage .weather-bar .wt.w-cloudy { color:#B8CBDA; }
+  .sage .weather-bar .wt.w-overcast { color:#AAB4C2; }
+  .sage .weather-bar .wt.w-rain { color:#7FC0F0; }
+  .sage .weather-bar .wt.w-snow { color:#8FE0EA; }
+  .sage .weather-bar .wt.w-fog { color:#C6AEE8; }
+  .sage .weather-bar .wt.w-thunder { color:#C4A0FF; }
   .sage .weather-bar .wn { color:#EAF2FA; }
   .sage .weather-bar .today .wd { color:#F5CE6E; }
   .sage .row.ai .bubble {
@@ -1417,10 +1440,26 @@ function renderMarket(d){
     nd.c.className = 'c ' + mktClass(it.pct);
   }
   var w = d.weather || {};
-  // 未来五天预报
+  // 天气现象 → 色类
+  function wtClass(s){
+    s = s || '';
+    if (s.indexOf('雷') >= 0) return 'w-thunder';
+    if (s.indexOf('雪') >= 0) return 'w-snow';
+    if (s.indexOf('雨') >= 0) return 'w-rain';
+    if (s.indexOf('雾') >= 0) return 'w-fog';
+    if (s.indexOf('阴') >= 0) return 'w-overcast';
+    if (s.indexOf('多云') >= 0) return 'w-cloudy';
+    if (s.indexOf('晴') >= 0) return 'w-sunny';
+    return '';
+  }
+  // 未来五天预报：最左侧固定一个城市 chip（按 IP 定位），其余为星期
   var days = w.days || [], bar = document.getElementById('weatherBar');
   if (bar) {
-    while (bar.children.length < days.length) {
+    var city = bar.querySelector('.wcity');
+    if (!city) { city = document.createElement('div'); city.className = 'wcity';
+      city.id = 'wCity'; bar.insertBefore(city, bar.firstChild); }
+    city.textContent = w.city || '—';
+    while (bar.children.length < days.length + 1) {
       var d0 = document.createElement('div'); d0.className = 'wday';
       var a = document.createElement('span'); a.className = 'wd';
       var b = document.createElement('span'); b.className = 'wt';
@@ -1429,10 +1468,11 @@ function renderMarket(d){
       bar.appendChild(d0);
     }
     for (var k = 0; k < days.length; k++) {
-      var dd = days[k], el = bar.children[k];
+      var dd = days[k], el = bar.children[k + 1];   // +1 跳过城市 chip
       el.className = 'wday' + (k === 0 ? ' today' : '');
       el.children[0].textContent = dd.day;
       el.children[1].textContent = dd.desc || '—';
+      el.children[1].className = 'wt ' + wtClass(dd.desc);
       el.children[2].textContent = (dd.hi === null || dd.hi === undefined ? '—' : Math.round(dd.hi) + '°')
         + '/' + (dd.lo === null || dd.lo === undefined ? '—' : Math.round(dd.lo) + '°');
     }

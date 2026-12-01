@@ -2031,11 +2031,16 @@ def do_turn(notify=True, max_sec=6.0, min_sec=1.0,
                 # 的尾音被听岔），一路发给了 DeepSeek 自问自答。所以既要求够长
                 # （≥4 字），也要求语速像人话（≥2.2 字/秒），响度再抬到 1200。
                 rate = len(ptxt) / max(0.2, pdt)
-                # 门槛放宽（2026-11-27）：原 len>=4/rate>=2.2 太严，
-                # 「讲个笑话」这种短问句被挡掉，turn 只剩「啊」。
-                # 放宽到 len>=2/rate>=1.5，仍要求响度>=1200 挡噪音。
-                good = (pdt >= 0.8 and 1.5 <= rate <= 9.0 and len(ptxt) >= 2
-                        and ppeak >= 1200)
+                # 误唤醒修复（2026-12-01）：
+                # 日志实测两条「回看采纳」都是 conf=0.00 的环境闲聊——
+                # 「缺点农作物先给我同事反馈…」7.3s、「我对我觉得有些人酒量…」9.6s，
+                # 唤醒命中后用户没说话，旁边的聊天被当成问题发给大模型自问自答。
+                # 三重收紧：① 置信度必须 > 0（Vosk 对真话也会给分，对杂音给 0）；
+                # ② 文本 ≤ 18 字（正常一句问话不会到 30 字，长文本必是闲聊）；
+                # ③ 时长 ≤ 5s（真实补问很短，7~9s 是别人在聊天）。
+                # 保留 len>=2 / rate 1.5~9 / ppeak>=1200 的原判据。
+                good = (pdt >= 0.8 and 1.5 <= rate <= 9.0 and 2 <= len(ptxt) <= 18
+                        and ppeak >= 1200 and pconf > 0 and pdt <= 5.0)
                 log("turn 回看唤醒前 peak=%d conf=%.2f %.2fs %.2f字/秒 -> %r %s (%.1fs)"
                     % (ppeak, pconf, pdt, rate, ptxt,
                        "采纳" if good else "丢弃", time.time() - t0))
