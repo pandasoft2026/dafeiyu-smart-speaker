@@ -16,7 +16,7 @@ import ctypes, hashlib, json, os, struct, subprocess, sys, threading, time, trac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, unquote
 from urllib.request import Request, urlopen
-from urllib.error import URLError
+from urllib.error import URLError, HTTPError
 
 BASE = "/data/local/tmp/voicebot"
 
@@ -104,11 +104,38 @@ def log(*a):
 _CPU_SAMPLE = {}     # 上次 /proc/stat 采样，用于算 CPU 占用率
 
 
+_LAT = {"ms": None, "at": 0.0}      # 网络延迟缓存（30s），monitor 每 2s 一拉
+
+
+def _net_latency():
+    """测到外网的往返延迟（HEAD www.baidu.com，3s 超时）。
+    30 秒缓存一次：monitor 2 秒一拉，不能每次都打外网。
+    注意：401/403 这类"有响应"不算失败——网络通就是通。"""
+    now = time.time()
+    if _LAT["ms"] is not None and now - _LAT["at"] < 30:
+        return _LAT["ms"]
+    try:
+        t0 = time.time()
+        req = Request("https://www.baidu.com/", method="HEAD",
+                      headers={"User-Agent": "curl/8"})
+        try:
+            with urlopen(req, timeout=3) as r:
+                r.read(64)
+        except HTTPError as e:
+            if e.code >= 500 or e.code == 408:
+                raise            # 5xx/超时才算失败；4xx 也是"网络通"
+        _LAT["ms"] = round((time.time() - t0) * 1000)
+    except Exception:
+        _LAT["ms"] = None
+    _LAT["at"] = time.time()
+    return _LAT["ms"]
+
+
 def _system_monitor():
     """采集系统状态给左下角监控窗格。全部读 /proc 和 statvfs，毫秒级。"""
     import os as _os
     out = {"cpu": None, "ram": None, "disk": None,
-           "battery": None, "temp": None, "uptime": 0}
+           "battery": None, "temp": None, "uptime": 0, "latency": None}
 
     # ---- CPU：两次 /proc/stat 差值 ----
     try:
@@ -172,6 +199,7 @@ def _system_monitor():
             out["uptime"] = int(float(f.read().split()[0]))
     except Exception:
         pass
+    out["latency"] = _net_latency()
     return out
 
 
@@ -451,14 +479,15 @@ def android_env():
 
 
 def apply_brightness():
-    """开机把亮度压到护眼档：开自动亮度 + 基准调暗。
-
-    这台机原厂背光默认拉满 255，小屏在室内刺眼。设备有光线传感器，
-    所以开自动亮度让环境光自己调，再用 adj=-0.5 把整体基准压暗。
-    settings 是系统设置，重启服务后仍会保留（除非恢复出厂）。
-    """
+    """亮度：开自动亮度 + 基准调暗（基准值从配置读，控制中心可调）。"""
+    adj = -0.5
+    try:
+        if _cfgmod:
+            adj = float(_cfgmod.load().get("ui", {}).get("brightness_adj", -0.5))
+    except Exception:
+        pass
     cmds = ("settings put system screen_brightness_mode 1",
-            "settings put system screen_auto_brightness_adj -0.5",
+            "settings put system screen_auto_brightness_adj %s" % adj,
             "settings put system screen_brightness 60")
     for c in cmds:
         try:
@@ -467,7 +496,7 @@ def apply_brightness():
                              env=android_env())
         except Exception:
             pass
-    log("亮度：自动模式 + 基准 -0.5")
+    log("亮度：自动模式 + 基准 %s" % adj)
 
 
 def screen_on():
@@ -1726,6 +1755,11 @@ def apply_config():
                        capture_output=True)
     except Exception:
         pass
+    # 亮度（控制中心下拉菜单滑块）
+    try:
+        apply_brightness()
+    except Exception:
+        pass
     log("config 已热更新")
     return True
 
@@ -2230,6 +2264,7 @@ class H(BaseHTTPRequestHandler):
                              "gate": WAKE_GATE_FLOOR[0], "idle_off": IDLE_OFF,
                              "model": LLM_MODEL, "tts_voice": dict(TTS_VOICE),
                              "tts_tune": {k: list(v) for k, v in TTS_TUNE.items()},
+                             "asr": "sherpa-onnx Zipformer CTC（本地）",
                              "wake_words": list(_STRICT_WAKE),
                              "market_ttl": _mkt_ttl}
             return self._send(c)
@@ -2609,6 +2644,22 @@ class H(BaseHTTPRequestHandler):
                     return self._send({"ok": False, "err": "tts %s" % e}, 502)
                 return self._send({"ok": bool(data), "bytes": len(data),
                                    "url": "/api/tts?text=" + quote(t)})
+
+            if p.startswith("/api/system/"):
+                # 下拉菜单的关机/重启（root 执行；前端有确认弹窗）
+                act = p.rsplit("/", 1)[-1]
+                cmd = {"reboot": "reboot", "shutdown": "reboot -p"}.get(act)
+                if not cmd:
+                    return self._send({"err": "unknown action"}, 400)
+                try:
+                    subprocess.Popen(["/system/bin/sh", "-c", cmd],
+                                   stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL,
+                                   env=android_env())
+                    log("系统指令：%s" % act)
+                    return self._send({"ok": True, "act": act})
+                except Exception as e:
+                    return self._send({"ok": False, "err": str(e)}, 500)
 
             self._send({"err": "not found"}, 404)
         except Exception as e:

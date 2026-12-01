@@ -112,8 +112,46 @@
   }
   .dot { width:9px; height:9px; border-radius:50%; background:#37C08B; box-shadow:0 0 0 4px rgba(55,192,139,.16); }
   .dot.off { background:#F0903C; box-shadow:0 0 0 4px rgba(240,144,60,.16); }
-  .clock { font-size:18px; font-weight:900; color:#2E7FB8; margin-left:16px; font-variant-numeric:tabular-nums; }
+  .clock { font-size:18px; font-weight:900; color:#2E7FB8; margin-left:16px; font-variant-numeric:tabular-nums; display:flex; align-items:center; gap:6px; }
   .clock #dateTxt { font-size:18px; font-weight:900; }
+
+  /* 安卓式电池：外框 + 内部数字，≥30% 绿、<30% 红 */
+  .bat { width:36px; height:20px; flex:0 0 auto; color:#3FAF5A; }
+  .bat .bfill { fill:#3FAF5A; transition:width .4s, fill .4s; }
+  .bat.low { color:#E25B4A; }
+  .bat.low .bfill { fill:#E25B4A; }
+  .bat text { font-size:10px; font-weight:900; fill:currentColor; text-anchor:middle; }
+
+  /* 顶部下拉菜单（安卓快捷设置风格） */
+  .qshandle { position:fixed; top:0; left:50%; transform:translateX(-50%);
+    width:52px; height:6px; border-radius:0 0 4px 4px; background:#7E9BB3;
+    cursor:pointer; z-index:95; opacity:.85; }
+  .qsback { position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(15,35,55,.38);
+    opacity:0; pointer-events:none; transition:opacity .22s; z-index:96; }
+  .qsback.on { opacity:1; pointer-events:auto; }
+  .qs { position:fixed; top:0; left:0; right:0; z-index:97;
+    background:linear-gradient(180deg,#F2FAFF,#E8F4FC); border-radius:0 0 18px 18px;
+    box-shadow:0 14px 34px rgba(20,60,100,.28); padding:14px 20px 16px;
+    transform:translateY(-110%); transition:transform .26s cubic-bezier(.22,.9,.3,1);
+    touch-action:none; }
+  .qs.on { transform:translateY(0); }
+  .qs .qshd { display:flex; justify-content:space-between; align-items:center;
+    font-size:15px; font-weight:900; color:#2E6E9E; margin-bottom:10px; }
+  .qsrow { display:flex; align-items:center; margin:10px 2px; }
+  .qsrow label { flex:0 0 44px; font-size:14px; font-weight:800; color:#4A7CA3; margin-right:12px; }
+  .qsrow input[type=range] { flex:1; height:26px; accent-color:#2E8FE8; -webkit-appearance:none; background:transparent; }
+  .qsrow input[type=range]::-webkit-slider-runnable-track { height:6px; border-radius:3px; background:#CFE3F2; }
+  .qsrow input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:22px; height:22px; border-radius:50%; background:#2E8FE8; margin-top:-8px; box-shadow:0 2px 6px rgba(46,143,232,.4); }
+  .qsrow .qv { flex:0 0 52px; text-align:right; font-size:14px; font-weight:800;
+    color:#1F567E; font-variant-numeric:tabular-nums; margin-left:12px; }
+  .qsbtns { display:flex; gap:12px; margin-top:14px; }
+  .qsbtns button { flex:1; padding:11px 0; font-size:15px; font-weight:800;
+    border:none; border-radius:10px; cursor:pointer; color:#fff; }
+  .qsbtns .reb { background:linear-gradient(145deg,#4CB4FF,#2E8FE8); }
+  .qsbtns .down { background:linear-gradient(145deg,#F4708F,#E25B7B); }
+  .sage .qs { background:linear-gradient(180deg,#101E30,#0A1524); }
+  .sage .qs .qshd, .sage .qsrow label { color:#E2C58C; }
+  .sage .qsrow .qv { color:#EAF2FA; }
 
   /* 主体 */
   .main { flex:1 1 auto; display:flex; min-height:0; padding:10px 32px 0; gap:14px; }
@@ -300,7 +338,7 @@
   .mic:focus:not(:active) { box-shadow:0 14px 30px rgba(46,143,232,.36), inset 0 2px 0 rgba(255,255,255,.45); }
   .mic svg { width:46px; height:46px; fill:#fff; }
   .mic.busy { background:linear-gradient(145deg,#FFA8C6,#F4708F); box-shadow:0 14px 30px rgba(244,112,143,.36); }
-  .ring { position:absolute; inset:-10px; border-radius:50%; border:3px solid rgba(255,168,198,.7); opacity:0; }
+  .ring { position:absolute; top:-10px; left:-10px; right:-10px; bottom:-10px; border-radius:50%; border:3px solid rgba(255,168,198,.7); opacity:0; }
   .mic.busy .ring { animation:pulse 1.5s ease-out infinite; }
   @keyframes pulse { 0%{transform:scale(.92); opacity:.9} 100%{transform:scale(1.35); opacity:0} }
   .hint { font-size:20px; color:#5E88A6; font-weight:800; }
@@ -408,7 +446,7 @@
 
   /* 启动遮罩 */
   .splash {
-    position:absolute; inset:0; z-index:9; display:flex; flex-direction:column;
+    position:absolute; top:0; left:0; right:0; bottom:0; z-index:9; display:flex; flex-direction:column;
     align-items:center; justify-content:center; gap:20px;
     background:linear-gradient(160deg,#EAF6FF,#F8FCFF 58%,#E3F2FD);
     transition:opacity .55s;
@@ -437,7 +475,15 @@
         <div class="brand" id="brand">大肥鱼</div>
         <div class="sub" id="sub">当前语音模型：本地</div>
         <div class="spacer"></div>
-        <div class="clock"><span id="dateTxt"></span><span id="clock">--:--</span></div>
+        <div class="clock">
+          <svg class="bat" id="batIcon" viewBox="0 0 40 22">
+            <rect x="1" y="3" width="32" height="16" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            <rect x="34.5" y="7" width="4" height="8" rx="1.6" fill="currentColor"/>
+            <rect class="bfill" id="batFill" x="3.4" y="5.2" width="28" height="11.6" rx="2"/>
+            <text id="batTxt" x="17" y="14.5">--</text>
+          </svg>
+          <span id="dateTxt"></span><span id="clock">--:--</span>
+        </div>
       </div>
       <div class="market-bar" id="marketBar"></div>
       <div class="weather-bar" id="weatherBar"></div>
@@ -482,10 +528,11 @@
       <div class="mon" id="mon">
         <div class="mbody">
           <div class="mh"><b>系统监控</b><span class="live" id="monLive">● 2s</span></div>
-          <div class="mrow"><span class="mk">存储</span><span class="mb"><i id="monDiskBar"></i></span><span class="mv" id="monDisk">—</span></div>
-          <div class="mrow"><span class="mk">内存</span><span class="mb"><i id="monRamBar"></i></span><span class="mv" id="monRam">—</span></div>
-          <div class="mrow"><span class="mk">CPU</span><span class="mb"><i id="monCpuBar"></i></span><span class="mv" id="monCpu">—</span></div>
-          <div class="mrow"><span class="mk">电量</span><span class="mb"><i id="monBatBar"></i></span><span class="mv" id="monBat">—</span></div>
+          <div class="mrow"><span class="mk">存储</span><span class="mv" id="monDisk" style="flex:1;text-align:left">—</span></div>
+          <div class="mrow"><span class="mk">内存</span><span class="mv" id="monRam" style="flex:1;text-align:left">—</span></div>
+          <div class="mrow"><span class="mk">CPU</span><span class="mv" id="monCpu" style="flex:1;text-align:left">—</span></div>
+          <div class="mrow"><span class="mk">延迟</span><span class="mv" id="monLat" style="flex:1;text-align:left">—</span></div>
+          <div class="mrow"><span class="mk">温度</span><span class="mv" id="monTemp" style="flex:1;text-align:left">—</span></div>
         </div>
       </div>
     </div>
@@ -495,6 +542,18 @@
     <svg class="vico" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4.2V4.8L8 9H4zm11.6 3a4.6 4.6 0 0 0-2.1-3.83v7.66A4.6 4.6 0 0 0 15.6 12zm-2.1-7.4v2.06a6.8 6.8 0 0 1 0 10.68v2.06a8.8 8.8 0 0 0 0-14.8z"/></svg>
     <div class="vbar"><i id="vfill"></i></div>
     <div class="vnum" id="vnum">20%</div>
+  </div>
+
+  <div class="qshandle" id="qshandle" title="快捷设置"></div>
+  <div class="qsback" id="qsback"></div>
+  <div class="qs" id="qs">
+    <div class="qshd"><span>快捷设置</span><span style="font-size:12px;font-weight:700;color:#7E9BB3">上划收起</span></div>
+    <div class="qsrow"><label>亮度</label><input type="range" id="qsBright" min="-1" max="1" step="0.05"><span class="qv" id="qsBrightV">-0.5</span></div>
+    <div class="qsrow"><label>音量</label><input type="range" id="qsVol" min="0" max="15" step="1"><span class="qv" id="qsVolV">8</span></div>
+    <div class="qsbtns">
+      <button class="reb" id="qsReboot">重启设备</button>
+      <button class="down" id="qsShutdown">关机</button>
+    </div>
   </div>
 
   <div class="splash" id="splash">
@@ -964,6 +1023,9 @@ function updateVoiceLabel(){
         label = '当前语音模型：云端' + (model ? ' ' + model : '');
       }
       document.getElementById('sub').textContent = label;
+      // 引擎明细：_runtime.asr 是实际在用的识别引擎（sherpa CTC）
+      var eng = (c._runtime || {}).asr;
+      if (eng) document.getElementById('sub').textContent = '语音模型：' + eng;
       // 问候语：控制中心改过 ui.greeting 就用配置的，否则用内置文案
       if (document.getElementById('splash') &&
           !document.getElementById('splash').classList.contains('hide') &&
@@ -1428,26 +1490,102 @@ function refreshMonitor(){
     .then(function(r){ return r.json(); })
     .then(function(j){
       var d = j.disk, m = j.ram, c = j.cpu, b = j.battery, t = j.temp;
-      if (d) {
-        document.getElementById('monDisk').textContent = d.used+'/'+d.total+'G '+d.pct+'%';
-        setBar('monDiskBar', d.pct);
-      }
-      if (m) {
-        document.getElementById('monRam').textContent = m.used+'/'+m.total+'M '+m.pct+'%';
-        setBar('monRamBar', m.pct);
-      }
-      if (c !== null && c !== undefined) {
+      if (d) document.getElementById('monDisk').textContent =
+        d.used+'/'+d.total+'G '+d.pct+'%';
+      if (m) document.getElementById('monRam').textContent =
+        m.used+'/'+m.total+'M '+m.pct+'%';
+      if (c !== null && c !== undefined)
         document.getElementById('monCpu').textContent = c+'%';
-        setBar('monCpuBar', c);
-      }
+      // 网络延迟（云端往返，30s 缓存）
+      var lat = j.latency;
+      document.getElementById('monLat').textContent =
+        (lat === null || lat === undefined) ? '超时' : lat+'ms';
+      if (t !== null && t !== undefined)
+        document.getElementById('monTemp').textContent = t+'°C';
+      // 右上角电池：填充宽度 + 内部数字，<30% 变红
       if (b !== null && b !== undefined) {
-        document.getElementById('monBat').textContent = b+'%'+(t!=null?' '+t+'°':'');
-        setBar('monBatBar', b, 'battery');
+        var fill = document.getElementById('batFill');
+        var icon = document.getElementById('batIcon');
+        fill.setAttribute('width', Math.max(0.6, 28 * b / 100));
+        document.getElementById('batTxt').textContent = b + '%';
+        if (b < 30) icon.classList.add('low'); else icon.classList.remove('low');
       }
     }).catch(function(){ /* 单次失败保留上次值 */ });
 }
 setInterval(refreshMonitor, 2000);
 setTimeout(refreshMonitor, 500);
+
+/* ---------- 顶部下拉快捷设置 ---------- */
+(function(){
+  var qs = document.getElementById('qs');
+  var back = document.getElementById('qsback');
+  var handle = document.getElementById('qshandle');
+  function open(){ qs.classList.add('on'); back.classList.add('on'); }
+  function close(){ qs.classList.remove('on'); back.classList.remove('on'); }
+  handle.addEventListener('click', function(){ qs.classList.contains('on') ? close() : open(); });
+  back.addEventListener('click', close);
+  // 上划面板收起（也支持鼠标向下拖）
+  var sy = null;
+  qs.addEventListener('touchstart', function(e){ sy = e.touches[0].clientY; }, {passive:true});
+  qs.addEventListener('touchmove', function(e){
+    if (sy === null) return;
+    if (e.touches[0].clientY - sy < -40) { close(); sy = null; }
+  }, {passive:true});
+  qs.addEventListener('touchend', function(){ sy = null; });
+  // 滑块初值 + 联动保存（防抖 500ms）
+  var bright = document.getElementById('qsBright');
+  var vol = document.getElementById('qsVol');
+  var bTimer = null, vTimer = null;
+  function saveBright(){
+    clearTimeout(bTimer);
+    bTimer = setTimeout(function(){
+      api('/api/config/save', {ui:{brightness_adj:Number(bright.value)}}).then(function(){
+        document.getElementById('qsBrightV').textContent = Number(bright.value).toFixed(2);
+      });
+    }, 500);
+  }
+  function saveVol(){
+    clearTimeout(vTimer);
+    vTimer = setTimeout(function(){
+      api('/api/config/save', {scene:{volume_music:Number(vol.value)}}).then(function(){
+        document.getElementById('qsVolV').textContent = vol.value;
+      });
+    }, 500);
+  }
+  bright.addEventListener('input', function(){
+    document.getElementById('qsBrightV').textContent = Number(bright.value).toFixed(2);
+    saveBright();
+  });
+  vol.addEventListener('input', function(){
+    document.getElementById('qsVolV').textContent = vol.value;
+    saveVol();
+  });
+  fetch(API + '/api/config', {cache:'no-store'}).then(function(r){ return r.json(); })
+    .then(function(c){
+      var ba = (c.ui || {}).brightness_adj;
+      if (ba !== undefined && ba !== null && ba !== '') {
+        bright.value = ba;
+        document.getElementById('qsBrightV').textContent = Number(ba).toFixed(2);
+      }
+      var vm = (c.scene || {}).volume_music;
+      if (vm !== undefined && vm !== null && vm !== '') {
+        vol.value = vm;
+        document.getElementById('qsVolV').textContent = vm;
+      }
+    }).catch(function(){});
+  document.getElementById('qsReboot').addEventListener('click', function(){
+    if (!confirm('确定重启设备？语音服务会中断几秒。')) return;
+    api('/api/system/reboot', {}).then(function(d){
+      if (!d.ok) alert('重启失败：' + (d.err || ''));
+    });
+  });
+  document.getElementById('qsShutdown').addEventListener('click', function(){
+    if (!confirm('确定关机？')) return;
+    api('/api/system/shutdown', {}).then(function(d){
+      if (!d.ok) alert('关机失败：' + (d.err || ''));
+    });
+  });
+})();
 
 /* ---------- 顶栏行情/天气条 ----------
    10 秒刷新一次；服务端对行情缓存 30s、天气 10min，所以不会打爆接口。
