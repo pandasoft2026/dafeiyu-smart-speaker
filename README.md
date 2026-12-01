@@ -99,7 +99,8 @@
 | 0.76 | 2026-12-01 | 840695c |
 | 0.77 | 2026-12-01 | 07b5056 |
 | 0.78 | 2026-12-01 | b4b488c |
-| 0.79 | 2026-12-01 | 9c6c9f4 | 全面提速：重启/关机/监控/音量同步全部桥接到 Java（绕过 HTTP→Python）；health 轮询 8s→30s | 滑块直调 Java 系统 API（@JavascriptInterface 桥接），绕过 HTTP→Python→subprocess，响应 <5ms | 滑块延迟优化：亮度改 150ms 节流拖动中跟手（原 500ms 防抖松手半秒才生效）；音量防抖缩到 120ms | 看门狗判据改为纯 netstat（端口在听即健康）：busybox ps 看不到 Termux 的 python 进程，alive 永远 0，每 30 秒误判一次拉起循环 |
+| 0.79 | 2026-12-01 | 9c6c9f4 |
+| 0.80 | 2026-12-01 | 3c4a4bf | 全面排查提速：行情轮询 10s→30s、用量 30s→60s、config GET JS 缓存、poke() 单线程复用 | 全面提速：重启/关机/监控/音量同步全部桥接到 Java（绕过 HTTP→Python）；health 轮询 8s→30s | 滑块直调 Java 系统 API（@JavascriptInterface 桥接），绕过 HTTP→Python→subprocess，响应 <5ms | 滑块延迟优化：亮度改 150ms 节流拖动中跟手（原 500ms 防抖松手半秒才生效）；音量防抖缩到 120ms | 看门狗判据改为纯 netstat（端口在听即健康）：busybox ps 看不到 Termux 的 python 进程，alive 永远 0，每 30 秒误判一次拉起循环 |
 
 ## 架构
 
