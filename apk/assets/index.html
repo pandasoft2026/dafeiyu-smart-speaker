@@ -14,6 +14,8 @@
     background:#EAF5FF; color:#123A5A; user-select:none;
     display:flex; align-items:center; justify-content:center;
   }
+  /* sage 深色主题：body 背景跟随 stage，消除状态栏白线 */
+  body.sage { background:#060C15; }
   #stage {
     position:relative; width:1280px; height:800px; flex:0 0 auto;
     transform-origin:center center;
@@ -150,6 +152,7 @@
   .qsbtns .reb { background:linear-gradient(145deg,#4CB4FF,#2E8FE8); margin-right:12px; }
   .qsbtns .down { background:linear-gradient(145deg,#F4708F,#E25B7B); }
   .sage .qs { background:linear-gradient(180deg,#101E30,#0A1524); }
+  .sage .qshandle { background:rgba(216,178,106,.55); }
   .sage .qs .qshd, .sage .qsrow label { color:#E2C58C; }
   .sage .qsrow .qv { color:#EAF2FA; }
 
@@ -384,11 +387,13 @@
   .sage .mkt .up { color:#FF8A84; }
   .sage .mkt .down { color:#5FDDA8; }
   .sage .mkt .flat { color:#94A9BC; }
+  .sage .mkt-time { color:#EAF2FA; text-shadow:0 2px 8px rgba(0,0,0,.6); }
   .sage .weather-bar { border-top-color:rgba(216,178,106,.28); }
   .sage .weather-bar .wday { color:#C6D6E6; }
   .sage .weather-bar .wcity { color:#E8C579; border-right-color:rgba(216,178,106,.3); }
   .sage .weather-bar .wcity::before { background:#D9C184; }
-  .sage .weather-bar .wd { color:#C6D6E6; }   /* 深色主题星期也统一色 */
+  .sage .weather-bar .wd { color:#C6D6E6; font-size:15px; }   /* 深色主题星期也统一色 */
+  .sage .weather-bar .wt { font-size:15px; }
   .sage .weather-bar .wt.w-sunny { color:#F5CE6E; }
   .sage .weather-bar .wt.w-cloudy { color:#B8CBDA; }
   .sage .weather-bar .wt.w-overcast { color:#AAB4C2; }
@@ -412,10 +417,8 @@
   .sage .typing i { background:#9DBBD6; }
   .sage .sys { color:#C8A96A; }
   .sage .sys::before, .sage .sys::after { background:linear-gradient(90deg,rgba(216,178,106,0),rgba(216,178,106,.42),rgba(216,178,106,0)); }
-  .sage .mic {
-    background:linear-gradient(145deg,#31506E,#132538);
-    box-shadow:0 14px 32px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.16);
-  }
+  .sage .mic { background:linear-gradient(145deg,#31506E,#132538); box-shadow:0 14px 32px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.16); }
+  .sage .mic:active { transform:scale(.94); box-shadow:0 14px 32px rgba(216,178,106,.4), inset 0 1px 0 rgba(255,255,255,.16); }
   .sage .mic svg { fill:#DCBE7C; }
   .sage .mic:focus:not(:active) { box-shadow:0 14px 32px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.16); }
   .sage .mic.busy { background:linear-gradient(145deg,#8A6A33,#543E19); box-shadow:0 14px 32px rgba(0,0,0,.6); }
@@ -1043,6 +1046,7 @@ function applyMode(m, announce){
   mode = m;
   var p = P[m];
   stage.className = (m === 'sage') ? 'sage' : '';
+  document.body.className = (m === 'sage') ? 'sage' : '';
   document.title = p.title;
   document.getElementById('logo').src = p.av;
   document.getElementById('splashImg').src = p.av;
@@ -1058,7 +1062,7 @@ function applyMode(m, announce){
     stopSpeak();
     chat.innerHTML = '';
     chatHist = [];
-    addSys(m === 'sage' ? '本座 在此' : '大肥鱼 已上线');
+    if (m !== 'sage') addSys('大肥鱼 已上线');
     var hi = (m === 'sage') ? p.hello : p.back;
     addRow('ai', hi);
     setTimeout(function(){ speak(hi); }, 260);

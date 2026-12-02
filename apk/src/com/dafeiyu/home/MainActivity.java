@@ -56,9 +56,8 @@ public class MainActivity extends Activity {
         // 不再常亮：10 分钟没人碰就按系统息屏超时熄屏（语音服务另靠
         // /sys/power/wake_lock 保持麦克风不中断，唤醒了会自己把屏幕点亮）
         getWindow().setStatusBarColor(Color.TRANSPARENT);
-        // 窗口背景设为 App 同色，避免状态栏区域透出白色细线
-        getWindow().setBackgroundDrawable(
-            new android.graphics.drawable.ColorDrawable(Color.parseColor("#E9F5FF")));
+        // 窗口背景透明，由 HTML body/stage 控制（fish 浅色 / sage 深色），
+        // 避免状态栏区域透出固定色造成白线
 
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#E9F5FF"));
