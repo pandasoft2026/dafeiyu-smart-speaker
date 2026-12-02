@@ -360,8 +360,12 @@ public class MainActivity extends Activity {
                 sb.append("\"uptime\":").append((int)up).append("}");
             }
         } catch (Exception e) {}
-        if (sb.charAt(sb.length() - 1) == '{') sb.append("}");
-        return sb.toString();
+        // 去掉尾逗号再闭合（uptime 成功时已自带 }，失败时可能有尾逗号）
+        String json = sb.toString();
+        if (json.endsWith(",}")) json = json.substring(0, json.length() - 1) + "}";
+        else if (json.endsWith(",{")) json = json.substring(0, json.length() - 1);
+        else if (json.endsWith("{")) json = "{}";
+        return json;
     }
 
     /** 播放 TTS MP3 文件：用 Android MediaPlayer，绕过 tinyplay 只支持 WAV 的限制 */
