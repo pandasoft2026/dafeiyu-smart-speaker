@@ -56,6 +56,9 @@ public class MainActivity extends Activity {
         // 不再常亮：10 分钟没人碰就按系统息屏超时熄屏（语音服务另靠
         // /sys/power/wake_lock 保持麦克风不中断，唤醒了会自己把屏幕点亮）
         getWindow().setStatusBarColor(Color.TRANSPARENT);
+        // 窗口背景设为 App 同色，避免状态栏区域透出白色细线
+        getWindow().setBackgroundDrawable(
+            new android.graphics.drawable.ColorDrawable(Color.parseColor("#E9F5FF")));
 
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#E9F5FF"));
@@ -359,6 +362,25 @@ public class MainActivity extends Activity {
         } catch (Exception e) {}
         if (sb.charAt(sb.length() - 1) == '{') sb.append("}");
         return sb.toString();
+    }
+
+    /** 播放 TTS MP3 文件：用 Android MediaPlayer，绕过 tinyplay 只支持 WAV 的限制 */
+    @JavascriptInterface
+    public void playTTS(String path) {
+        try {
+            android.media.MediaPlayer mp = new android.media.MediaPlayer();
+            mp.setDataSource(path);
+            mp.prepare();
+            mp.start();
+            // 播放完毕自动释放（用 OnCompletionListener）
+            mp.setOnCompletionListener(new android.media.MediaPlayer.OnCompletionListener() {
+                public void onCompletion(android.media.MediaPlayer m) {
+                    m.release();
+                }
+            });
+        } catch (Exception e) {
+            android.util.Log.e("DFY", "playTTS err: " + e);
+        }
     }
 
     @Override
