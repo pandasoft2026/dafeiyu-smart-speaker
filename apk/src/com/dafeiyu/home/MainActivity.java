@@ -67,8 +67,16 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(true);
         s.setAllowContentAccess(true);
+<<<<<<< HEAD
         s.setAllowFileAccessFromFileURLs(true);
         s.setAllowUniversalAccessFromFileURLs(true);
+=======
+        // 安全：关闭跨文件和跨域访问（v0.85 加固）
+        // 之前 setAllowFileAccessFromFileURLs(true) + setAllowUniversalAccessFromFileURLs(true)
+        // 允许任何 file:// 页面读取任意本地文件，存在 XSS 风险
+        s.setAllowFileAccessFromFileURLs(false);
+        s.setAllowUniversalAccessFromFileURLs(false);
+>>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
         s.setLoadWithOverviewMode(true);
@@ -95,9 +103,14 @@ public class MainActivity extends Activity {
         // 响应从 230ms 降到 <5ms）
         web.addJavascriptInterface(this, "Android");
         hideSystemUi();
+<<<<<<< HEAD
         String url = getIntent() != null ? getIntent().getStringExtra("url") : null;
         if (url == null || url.isEmpty()) url = "file:///android_asset/index.html";
         web.loadUrl(url);
+=======
+        // 安全（v0.85）：只加载本地 asset，不再从 Intent 读 url（防注入）
+        web.loadUrl("file:///android_asset/index.html");
+>>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
     }
 
     private void hideSystemUi() {
@@ -121,6 +134,7 @@ public class MainActivity extends Activity {
         // 作为桌面时不响应返回，避免退出
     }
 
+<<<<<<< HEAD
     /** 调试用：adb 再发一次带 url 的 Intent 即可在页面里执行（支持 javascript:） */
     @Override
     protected void onNewIntent(android.content.Intent intent) {
@@ -131,6 +145,11 @@ public class MainActivity extends Activity {
             web.loadUrl(url);
         }
     }
+=======
+    // 安全（v0.85）：移除 onNewIntent 任意 URL 加载
+    // 之前允许 adb 发 Intent 加载任意 URL（含 javascript:），存在注入风险
+    // 调试改用 WebView.setWebContentsDebuggingEnabled(true) + CDP
+>>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
 
     /**
      * 盯着音量设置项，一变就把当前音量推给界面自己画条。
@@ -223,6 +242,7 @@ public class MainActivity extends Activity {
         }
     }
 
+<<<<<<< HEAD
     /** 重启设备：直调 Java Runtime.exec("reboot")，绕过 HTTP→Python→subprocess */
     @JavascriptInterface
     public void rebootDevice() {
@@ -242,6 +262,11 @@ public class MainActivity extends Activity {
             android.util.Log.e("DFY", "shutdownDevice err: " + e);
         }
     }
+=======
+    // 安全（v0.85）：移除 rebootDevice / shutdownDevice @JavascriptInterface 桥接
+    // 原因：前端 XSS 可直接调用 Java Runtime.exec("reboot") 重启/关机设备
+    // 重启/关机改走 HTTP→Python→subprocess（需服务端鉴权），不再暴露给 JS
+>>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
 
     /** 读真实系统音量：直调 AudioManager，绕过 HTTP→Python→media volume --get */
     @JavascriptInterface

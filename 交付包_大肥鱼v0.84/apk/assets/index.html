@@ -1,0 +1,1831 @@
+<!DOCTYPE html>
+<!--
+  index.html — 大肥鱼智能音箱 前端 UI（HTML+CSS+JS 单文件，~1810 行）
+
+  架构：
+    - 两套人设：fish(大肥鱼, 浅色蓝) / sage(梁圣, 深色金)
+    - #stage scale 自适应 1280×800 设计稿到设备屏幕
+    - 下拉菜单(qshandle/qs/qsback)在 #stage 外面（transform 破坏 position:fixed）
+    - @JavascriptInterface 桥接：滑块直调 Java 系统 API，绕过 HTTP→Python→subprocess
+    - HTTP 轮询：health(30s) / monitor(2s直调Java) / market(30s) / usage(60s)
+
+  关键 CSS 约束：
+    - WebView Chromium 61：不支持 inset / flex gap，用显式 top/left/right/bottom + margin
+    - #stage 有 transform:scale()，里面的 position:fixed 失效（相对 stage 定位）
+    - sage 模式 body 背景 #060C15（与 stage 深色一致，消除顶端白线）
+
+  关键 JS 模块：
+    - P: 两套人设配置（语音/头像/文案）
+    - fit(): 视口自适应 scale
+    - refreshMonitor(): 直调 Android.getMonitor() 读 /proc
+    - 下拉菜单 IIFE: 滑块直调 Android.setVolumeDirect/setBrightnessDirect
+    - boot(): 启动序列（health → splash → 问候 → 轮询）
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>大肥鱼</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; outline:none !important; }
+  button { border:0; outline:none; background:none; font:inherit; color:inherit; }
+  button:focus, button:active, button:focus-visible { outline:none; box-shadow:none; }
+  html,body { width:100%; height:100%; overflow:hidden; }
+  body {
+    font-family:"Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei",sans-serif;
+    background:#EAF5FF; color:#123A5A; user-select:none;
+    display:flex; align-items:center; justify-content:center;
+  }
+  /* sage 深色主题：body 背景跟随 stage，消除状态栏白线 */
+  body.sage { background:#060C15; }
+  #stage {
+    position:relative; width:1280px; height:800px; flex:0 0 auto;
+    transform-origin:center center;
+    /* 背景只用「单半径 circle」径向渐变 + 一层线性渐变。
+       曾经用 radial-gradient(1100px 620px at ...) 这种双长度椭圆写法，
+       这台设备的老 WebView 解析异常，会在右下角糊出一个硬边白圆（用户
+       一直当成残影的那个圈），而且多层径向渐变每帧都要重算，纯属浪费。 */
+    background:
+      radial-gradient(circle 520px at 86% 104%, rgba(210,233,255,.9), rgba(210,233,255,0) 100%),
+      linear-gradient(158deg, #E9F5FF 0%, #F8FCFF 46%, #E1F0FD 100%);
+    overflow:hidden;
+  }
+  /* 三层 blur(62px) 的大圆在 4×A35 上是很重的图层，而且这台设备的 WebView
+     对 blur 支持不完整（边缘会硬化），所以整组去掉，柔光改由 #stage 背景提供 */
+  .blob { display:none !important; }
+  .b1 { width:430px; height:430px; left:-130px; top:-150px; background:#BEE3FF; }
+  .b2 { width:390px; height:390px; right:-100px; bottom:-130px; background:#CFEFFF; }
+  .b3 { width:300px; height:300px; left:46%; top:2%; background:#EAF8FF; }
+
+  .app { position:relative; width:1280px; height:800px; display:flex; flex-direction:column; }
+
+  /* 顶栏：上层品牌状态行 + 下层行情条 */
+  .top {
+    height:126px; flex:0 0 126px; display:flex; flex-direction:column;
+    padding:6px 32px 6px;
+  }
+  .top-row { display:flex; align-items:center; gap:13px; height:52px; flex:0 0 52px; }
+
+  /* 行情条：只留 4 个关键指标，1 行 4 列，字号不小于状态 chip 的 18px */
+  .market-bar {
+    flex:0 0 28px; height:28px; display:grid; grid-template-columns:repeat(5, 1fr) auto;
+    grid-template-rows:1fr; column-gap:6px; align-items:center;
+  }
+  /* 行情抓取时间：最右侧低调灰字，不与指标抢视线 */
+  .mkt-time {
+    font-size:13px; font-weight:700; color:#8FAABE; white-space:nowrap;
+    text-align:right; font-variant-numeric:tabular-nums; align-self:center;
+  }
+  .mkt {
+    display:flex; align-items:baseline; gap:6px; white-space:nowrap;
+    font-size:16px; font-weight:800; color:#335F7E; line-height:1.15;
+  }
+  /* 四个指标名字各自一色，扫一眼就能分清 */
+  .mkt .n { font-size:16px; }
+  .mkt.k0 .n { color:#1F6FB8; }   /* 上证-蓝 */
+  .mkt.k1 .n { color:#7B4FC0; }   /* 创业板-紫 */
+  .mkt.k2 .n { color:#0E8A86; }   /* 纳指-青 */
+  .mkt.k3 .n { color:#2E9A8B; }   /* 恒生-青绿 */
+  .mkt.k4 .n { color:#C08218; }   /* 沪金-金 */
+  .mkt .p { color:#123F61; font-variant-numeric:tabular-nums; }
+  .mkt .c { font-size:16px; font-variant-numeric:tabular-nums; }
+  .mkt .up { color:#D8403B; }     /* 涨=红（A股习惯） */
+  .mkt .down { color:#159A6A; }   /* 跌=绿 */
+  .mkt .flat { color:#8FAABE; }
+  .mkt.weather .n { color:#C08030; }
+  .mkt.weather .p { color:#A06020; }
+
+  /* 五天预报条 */
+  .weather-bar {
+    flex:0 0 34px; height:34px; display:flex; align-items:center;
+    gap:0; margin-top:2px; padding-top:2px;
+    border-top:1px solid rgba(46,155,240,.14);   /* 与行情条之间的水平分隔线 */
+  }
+  .wcity {
+    flex:0 0 auto; display:flex; align-items:center; gap:5px; padding-right:12px;
+    margin-right:4px; border-right:1px solid rgba(46,155,240,.18);
+    font-size:15px; font-weight:800; color:#3D7097; white-space:nowrap;
+  }
+  .wcity::before { content:''; width:7px; height:7px; border-radius:50%; background:#5B9BD5; }
+  .wday {
+    flex:1; display:flex; align-items:center; justify-content:center; gap:7px;
+    font-size:16px; font-weight:800; color:#5A7F9B; white-space:nowrap;
+  }
+  /* 星期：统一字号字色，今天也不特殊染色，只加粗 */
+  .wday .wd { color:#5A7F9B; font-size:15px; }
+  .wday.today .wd { color:#5A7F9B; font-weight:900; }
+  /* 天气现象：每种气象不同字色 */
+  .wday .wt { font-size:15px; }
+  .wday .wt.w-sunny { color:#D98A0B; }      /* 晴-金 */
+  .wday .wt.w-cloudy { color:#6B8FA8; }     /* 多云-灰蓝 */
+  .wday .wt.w-overcast { color:#7A7F8C; }   /* 阴-灰 */
+  .wday .wt.w-rain { color:#2E7FC4; }       /* 雨-蓝 */
+  .wday .wt.w-snow { color:#3AA0B8; }       /* 雪-青 */
+  .wday .wt.w-fog { color:#9A86B5; }        /* 雾-紫 */
+  .wday .wt.w-thunder { color:#8B5CF6; }    /* 雷-紫亮 */
+  .wday .wn { color:#20557B; font-variant-numeric:tabular-nums; font-size:15px; }
+  .logo { width:44px; height:44px; border-radius:14px; flex:0 0 44px; object-fit:cover; box-shadow:0 6px 16px rgba(46,155,240,.26); }
+  .brand { font-size:26px; font-weight:900; letter-spacing:.5px; color:#0F3355; line-height:1.1; white-space:nowrap; }
+  .sub { font-size:15px; color:#7C9FBA; font-weight:700; margin-left:6px; white-space:nowrap; }
+  .spacer { flex:1; }
+  .chip {
+    display:flex; align-items:center; gap:8px; white-space:nowrap;
+    background:rgba(255,255,255,.8); border:1px solid rgba(46,155,240,.22);
+    padding:7px 15px; border-radius:18px; font-size:18px; font-weight:800; color:#2E7FB8;
+    box-shadow:0 4px 14px rgba(46,155,240,.10);
+  }
+  .dot { width:9px; height:9px; border-radius:50%; background:#37C08B; box-shadow:0 0 0 4px rgba(55,192,139,.16); }
+  .dot.off { background:#F0903C; box-shadow:0 0 0 4px rgba(240,144,60,.16); }
+  .clock { font-size:18px; font-weight:900; color:#2E7FB8; margin-left:16px; font-variant-numeric:tabular-nums; display:flex; align-items:center; gap:6px; }
+  .clock #dateTxt { font-size:18px; font-weight:900; }
+
+  /* 安卓式电池：外框 + 内部数字，≥30% 绿、<30% 红 */
+  .bat { width:36px; height:20px; flex:0 0 auto; color:#3FAF5A; }
+  .bat .bfill { fill:#3FAF5A; transition:width .4s, fill .4s; }
+  .bat.low { color:#E25B4A; }
+  .bat.low .bfill { fill:#E25B4A; }
+  .bat text { font-size:10px; font-weight:900; fill:currentColor; text-anchor:middle; }
+
+  /* 顶部下拉菜单（安卓快捷设置风格） */
+  .qshandle { position:fixed; top:0; left:50%; transform:translateX(-50%);
+    width:72px; height:30px; border-radius:0 0 14px 14px;
+    background:rgba(126,155,179,.35); cursor:pointer; z-index:95;
+    display:flex; align-items:flex-start; justify-content:center; }
+  .qshandle::after { content:''; width:40px; height:5px; border-radius:0 0 3px 3px;
+    background:#7E9BB3; margin-top:5px; }
+  .qsback { position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(15,35,55,.38);
+    opacity:0; pointer-events:none; transition:opacity .22s; z-index:96; }
+  .qsback.on { opacity:1; pointer-events:auto; }
+  .qs { position:fixed; top:0; left:0; right:0; z-index:97;
+    background:linear-gradient(180deg,#F2FAFF,#E8F4FC); border-radius:0 0 18px 18px;
+    box-shadow:0 14px 34px rgba(20,60,100,.28); padding:14px 20px 16px;
+    transform:translateY(-110%); transition:transform .3s cubic-bezier(.22,.9,.3,1);
+    touch-action:none; }
+  .qs.on { transform:translateY(0); }
+  .qs .qshd { display:flex; justify-content:space-between; align-items:center;
+    font-size:15px; font-weight:900; color:#2E6E9E; margin-bottom:10px; }
+  .qsrow { display:flex; align-items:center; margin:26px 2px; }
+  .qsrow label { flex:0 0 44px; font-size:14px; font-weight:800; color:#4A7CA3; margin-right:12px; }
+  .qsrow input[type=range] { flex:1; height:26px; accent-color:#2E8FE8; -webkit-appearance:none; background:transparent; }
+  .qsrow input[type=range]::-webkit-slider-runnable-track { height:6px; border-radius:3px; background:#CFE3F2; }
+  .qsrow input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:22px; height:22px; border-radius:50%; background:#2E8FE8; margin-top:-8px; box-shadow:0 2px 6px rgba(46,143,232,.4); }
+  .qsrow .qv { flex:0 0 52px; text-align:right; font-size:14px; font-weight:800;
+    color:#1F567E; font-variant-numeric:tabular-nums; margin-left:12px; }
+  .qsbtns { display:flex; margin-left:56px; margin-right:56px; margin-top:26px; }
+  .qsbtns button { flex:1; padding:11px 0; font-size:15px; font-weight:800;
+    border:none; border-radius:10px; cursor:pointer; color:#fff; }
+  .qsbtns .reb { background:linear-gradient(145deg,#4CB4FF,#2E8FE8); margin-right:12px; }
+  .qsbtns .down { background:linear-gradient(145deg,#F4708F,#E25B7B); }
+  .sage .qs { background:linear-gradient(180deg,#101E30,#0A1524); }
+  .sage .qshandle { background:rgba(216,178,106,.30); }
+  .sage .qshandle::after { background:#D9C184; }
+  .sage .qs .qshd, .sage .qsrow label { color:#E2C58C; }
+  .sage .qsrow .qv { color:#EAF2FA; }
+
+  /* 主体 */
+  .main { flex:1 1 auto; display:flex; min-height:0; padding:10px 32px 0; gap:14px; }
+
+  .hero { flex:0 0 500px; width:500px; position:relative; display:flex; align-items:center; justify-content:center; overflow:visible; }
+  .hero .halo {
+    position:absolute; bottom:56px; width:340px; height:56px; border-radius:50%;
+    background:radial-gradient(closest-side, rgba(46,155,240,.22), rgba(46,155,240,0)); filter:blur(5px);
+  }
+  .hero img {
+    position:relative; max-height:572px; max-width:496px; width:auto; height:auto; display:block;
+    /* 常驻浮动动画在 4×A35 上实测吃掉 0.6 个核（WebView 占用 66% -> 6%），
+       所以只在「正在听」时才动；阴影由 .halo 提供，不再用昂贵的 drop-shadow */
+    transform-origin:50% 92%;
+  }
+  @keyframes float { 0%,100%{transform:translateY(0) rotate(0)} 50%{transform:translateY(-11px) rotate(-.7deg)} }
+  .hero.listening img {
+    animation:float 1.5s ease-in-out infinite;
+    will-change:transform; backface-visibility:hidden;
+  }
+  .hero.listening .halo { background:radial-gradient(closest-side, rgba(255,138,178,.42), rgba(255,138,178,0)); }
+
+  /* 对话 */
+  .chatwrap { position:relative; flex:1 1 auto; min-width:0; min-height:0; display:flex; flex-direction:column; padding-bottom:6px; }
+  .chat { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain;
+    padding:6px 10px 8px 2px; display:flex; flex-direction:column; gap:14px; }
+  /* 右侧滚动条：对话多了才出现，平时不占地方 */
+  .chat::-webkit-scrollbar { width:6px; }
+  .chat::-webkit-scrollbar-track { background:transparent; }
+  .chat::-webkit-scrollbar-thumb { background:rgba(91,155,213,.35); border-radius:3px; }
+  .chat::-webkit-scrollbar-thumb:hover { background:rgba(91,155,213,.6); }
+  /* 到顶/到底视效：实心水平提示条 + 越界回弹阻尼，模仿手机拉到头的手感 */
+  .chat-edge {
+    position:absolute; left:6%; right:6%; transform:translateY(-4px);
+    z-index:6; pointer-events:none; white-space:nowrap;
+    display:flex; align-items:center; gap:10px;
+    height:20px; padding:0 10px;
+    font-size:11px; font-weight:800; letter-spacing:.5px;
+    color:#5B87A5; background:rgba(235,246,252,.94);
+    border-radius:10px;
+    opacity:0; transition:opacity .18s, transform .2s;
+  }
+  .chat-edge.show { opacity:1; transform:translateY(0); }
+  .chat-edge .bar { flex:1; height:2px; border-radius:1px; background:#9CC5E2; }
+  .chat-edge.top { top:2px; }
+  .chat-edge.bottom { bottom:4px; }
+  /* 拉不动的回弹：到达边界后继续下拉时，内容整体轻微位移再弹回 */
+  .chat { transition:transform .28s cubic-bezier(.2,1.4,.4,1); }
+  .chat.rubber-top { transform:translateY(10px); }
+  .chat.rubber-bottom { transform:translateY(-10px); }
+  .sage .chat-edge { color:#E2C58C; background:rgba(18,30,46,.96);
+    border-color:rgba(216,178,106,.4); box-shadow:0 2px 12px rgba(0,0,0,.4); }
+  .sage .chat-edge .bar { background:#C9A45C; }
+
+  /* 用量面板：麦克风这一排的横长条，所有信息一次显示完，不收起。 */
+  .usage {
+    position:absolute; right:14px; top:50%; transform:translateY(-50%); width:238px;
+    z-index:12; font-family:inherit; user-select:none; -webkit-user-select:none;
+  }
+  .usage .ubody {
+    display:flex; flex-direction:column; align-items:stretch; gap:4px;
+    width:100%; box-sizing:border-box; padding:7px 11px; white-space:nowrap;
+    border-radius:12px; background:rgba(255,255,255,.88);
+    border:1px solid rgba(46,155,240,.18); box-shadow:0 3px 10px rgba(46,155,240,.10);
+    font-size:13px; font-weight:800; color:#365F7D;
+  }
+  .usage .line { display:flex; align-items:center; gap:7px; }
+  .usage .item { display:flex; align-items:baseline; gap:3px; }
+  .usage .k { color:#8FB4CE; font-size:12px; }
+  .usage .v { color:#1F567E; font-variant-numeric:tabular-nums; }
+  .usage .v.star { color:#D08A2A; }
+  .usage .udot { width:6px; height:6px; border-radius:50%; background:#57C98A; flex:0 0 6px; }
+  .usage .udot.off { background:#D6A44A; }
+  .usage .refresh {
+    cursor:pointer; color:#2E8FE8; font-size:12px; font-weight:800;
+    padding:1px 5px; border-radius:6px; background:rgba(46,155,240,.08);
+  }
+
+  .row { display:flex; gap:11px; align-items:flex-start; flex:0 0 auto; min-height:0;
+        animation:pop .28s cubic-bezier(.2,1.2,.4,1); }
+  @keyframes pop { from{opacity:0; transform:translateY(10px) scale(.97)} to{opacity:1; transform:none} }
+  .row.me { flex-direction:row-reverse; }
+  .av { width:42px; height:42px; border-radius:14px; flex:0 0 42px; object-fit:cover; box-shadow:0 4px 12px rgba(46,155,240,.18); }
+  .bubble {
+    max-width:calc(100% - 58px); padding:13px 18px; border-radius:18px; font-size:20px; line-height:1.5;
+    font-weight:700; word-break:break-word; white-space:pre-wrap;
+  }
+  .row.ai .bubble {
+    background:#fff; color:#153E60; border:1px solid rgba(46,155,240,.16);
+    border-top-left-radius:7px; box-shadow:0 10px 24px rgba(46,155,240,.11);
+  }
+  .row.me .bubble {
+    background:linear-gradient(135deg,#3EA9F7,#2E8FE8); color:#fff;
+    border-top-right-radius:7px; box-shadow:0 10px 24px rgba(46,143,232,.26);
+  }
+  /* ===== 对话内卡片：闹钟 / 备忘录 / 日程（一页放下） ===== */
+  .row.ai .bubble.cardhost { padding:10px 12px; max-width:660px; white-space:normal; }
+  .pcard { width:610px; max-width:100%; font-size:20px; line-height:1.2; }
+  .pcard .chd { display:flex; align-items:center; gap:10px; padding:0 4px 8px;
+    border-bottom:2px solid rgba(46,155,240,.20); }
+  .pcard .cico { width:34px; height:34px; border-radius:10px; flex:0 0 34px;
+    display:flex; align-items:center; justify-content:center; font-size:21px;
+    background:linear-gradient(135deg,#EAF5FF,#D3E9FB); }
+  .pcard .ct { font-size:27px; font-weight:900; color:#1B5C8E; letter-spacing:1px; }
+  .pcard .cs { font-size:16px; font-weight:700; color:#8FAFCA; margin-left:auto; }
+  .pcard .crow { display:flex; align-items:center; gap:10px; min-height:40px;
+    padding:5px 6px; border-bottom:1px solid rgba(46,155,240,.10); }
+  .pcard .crow:last-of-type { border-bottom:0; }
+  .pcard .cday { flex:0 0 76px; font-size:19px; font-weight:900; color:#2E7FB8; }
+  .pcard .ctime { flex:0 0 84px; font-size:19px; font-weight:800; color:#C08218;
+    font-variant-numeric:tabular-nums; }
+  .pcard .ctxt { flex:1; min-width:0; font-size:21px; font-weight:700; color:#164A70;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pcard .cempty { padding:22px 6px; text-align:center; font-size:20px;
+    font-weight:700; color:#9CB8CC; }
+  .pcard .cft { padding-top:7px; text-align:center; font-size:15px;
+    font-weight:700; color:#A6C2D8; }
+  /* 梁圣模式：深色玻璃卡片，金字 */
+  .sage .row.ai .bubble.cardhost { background:rgba(12,22,36,.94); border-color:rgba(216,178,106,.42); }
+  .pcard .chd { border-bottom-color:rgba(216,178,106,.30); }
+  .pcard .ct, .sage .pcard .ct { color:#F0D89A; }
+  .sage .pcard .cs { color:#9FAFBF; }
+  .sage .pcard .cico { background:linear-gradient(135deg,#3A3020,#1A2430); }
+  .sage .pcard .cday { color:#D8B26A; }
+  .sage .pcard .ctime { color:#E2C58C; }
+  .sage .pcard .ctxt { color:#EAF2FA; }
+  .sage .pcard .crow { border-bottom-color:rgba(216,178,106,.14); }
+  .sage .pcard .cempty, .sage .pcard .cft { color:#8FA5B9; }
+
+  /* 左下角系统监控窗格：存储/内存/CPU/电量，2 秒刷新 */
+  /* 与右侧 .usage 完全镜像对称：同宽度、同定位（top:50% + 居中）、同配色 */
+  .mon {
+    position:absolute; left:14px; top:50%; transform:translateY(-50%); width:238px;
+    z-index:12; font-family:inherit; user-select:none; -webkit-user-select:none;
+  }
+  .mon .mbody {
+    display:flex; flex-direction:column; align-items:stretch; gap:4px;
+    width:100%; box-sizing:border-box; padding:7px 11px; white-space:nowrap;
+    border-radius:12px; background:rgba(255,255,255,.88);
+    border:1px solid rgba(46,155,240,.18); box-shadow:0 3px 10px rgba(46,155,240,.10);
+    font-size:13px; font-weight:800; color:#365F7D;
+  }
+  .mh { display:flex; align-items:center; gap:6px; margin-bottom:6px; }
+  .mh b { font-size:12px; color:#5F87A5; font-weight:800; }
+  .mh .live { margin-left:auto; font-size:10px; color:#57C98A; font-weight:800; }
+  .mh.statline { justify-content:space-between; }
+  .stat { display:inline-flex; align-items:center; gap:5px; font-size:11px; color:#5F87A5; font-weight:800; }
+  .sage .stat { color:#E2C58C; }
+  .mrow { display:flex; align-items:center; gap:7px; margin:3px 0; }
+  .mk { flex:0 0 40px; font-size:11px; color:#8FB4CE; font-weight:800; }
+  .mb { flex:1; height:6px; border-radius:4px; background:#E4F0F8; overflow:hidden; }
+  .mb i { display:block; height:100%; border-radius:4px; background:#5B9BD5; }
+  .mb i.warn { background:#E6A23C; }
+  .mb i.hot { background:#E2725B; }
+  .mv { flex:0 0 82px; text-align:right; font-size:11px; color:#1F567E;
+    font-weight:800; font-variant-numeric:tabular-nums; }
+  .mlab { flex:0 0 auto; font-size:10px; color:#9BB4C8; font-weight:800; }
+  .mlab.star { color:#D08A2A; }
+  .sage .mon .mbody, .sage .usage .ubody { background:rgba(12,22,36,.90); border-color:rgba(216,178,106,.35); }
+  .sage .mh b, .sage .mv, .sage .usage .v, .sage .usage .k { color:#E2C58C; }
+  .sage .mk, .sage .usage .item .k { color:#9FAFBF; }
+  .sage .mb { background:rgba(255,255,255,.12); }
+
+  .typing { display:inline-flex; gap:7px; padding:4px 0; }
+  .typing i { width:10px; height:10px; border-radius:50%; background:#8CC6F0; animation:blink 1.3s infinite; }
+  .typing i:nth-child(2){animation-delay:.18s} .typing i:nth-child(3){animation-delay:.36s}
+  @keyframes blink { 0%,60%,100%{opacity:.25; transform:translateY(0)} 30%{opacity:1; transform:translateY(-4px)} }
+
+  /* 系统分隔条 */
+  .sys { flex:0 0 auto; display:flex; align-items:center; gap:14px; font-size:16px; font-weight:800; color:#8FB4CE; letter-spacing:2px; padding:2px 8px; }
+  .sys::before, .sys::after { content:""; flex:1; height:1px; background:linear-gradient(90deg,rgba(46,155,240,0),rgba(46,155,240,.34),rgba(46,155,240,0)); }
+
+  /* 底栏 */
+  .bottom { height:146px; flex:0 0 146px; display:flex; align-items:center; justify-content:center; position:relative; }
+  .mic {
+    width:104px; height:104px; border-radius:50%; border:none; cursor:pointer; position:relative;
+    background:linear-gradient(145deg,#4CB4FF,#2E8FE8);
+    box-shadow:0 14px 30px rgba(46,143,232,.36), inset 0 2px 0 rgba(255,255,255,.45);
+    display:flex; align-items:center; justify-content:center; transition:transform .14s;
+    margin-right:22px;
+  }
+  .mic:active { transform:scale(.94); }
+  .mic:focus { outline:none; }
+  .mic:focus:not(:active) { box-shadow:0 14px 30px rgba(46,143,232,.36), inset 0 2px 0 rgba(255,255,255,.45); }
+  .mic svg { width:46px; height:46px; fill:#fff; }
+  .mic.busy { background:linear-gradient(145deg,#FFA8C6,#F4708F); box-shadow:0 14px 30px rgba(244,112,143,.36); }
+  .ring { position:absolute; top:-10px; left:-10px; right:-10px; bottom:-10px; border-radius:50%; border:3px solid rgba(255,168,198,.7); opacity:0; }
+  .mic.busy .ring { animation:pulse 1.5s ease-out infinite; }
+  @keyframes pulse { 0%{transform:scale(.92); opacity:.9} 100%{transform:scale(1.35); opacity:0} }
+  .hint { font-size:20px; color:#5E88A6; font-weight:800; }
+  .hint b { color:#2E8FE8; }
+  .status {
+    position:absolute; left:50%; transform:translateX(-50%); bottom:6px;
+    font-size:17px; color:#6E93B0; font-weight:800; height:22px; white-space:nowrap;
+  }
+  .wave { display:inline-flex; gap:3px; align-items:flex-end; height:16px; margin-right:8px; vertical-align:-2px; }
+  .wave span { width:4px; background:#F4708F; border-radius:2px; animation:w .9s ease-in-out infinite; }
+  .wave span:nth-child(1){height:6px} .wave span:nth-child(2){height:14px; animation-delay:.1s}
+  .wave span:nth-child(3){height:9px; animation-delay:.2s} .wave span:nth-child(4){height:16px; animation-delay:.3s}
+  .wave span:nth-child(5){height:7px; animation-delay:.4s}
+  @keyframes w { 0%,100%{transform:scaleY(.5)} 50%{transform:scaleY(1)} }
+
+  /* 名字铭牌（仅梁圣模式） */
+  .plate { display:none; position:absolute; left:26px; bottom:12px; text-align:left; }
+  .plate .pbar { width:56px; height:3px; border-radius:2px; background:linear-gradient(90deg,#D8B26A,rgba(216,178,106,0)); margin-bottom:16px; }
+  .plate .pn { font-size:54px; font-weight:900; color:#F3F7FB; letter-spacing:12px; line-height:1; text-shadow:0 6px 22px rgba(0,0,0,.75); }
+  .plate .pe { font-size:12px; font-weight:800; color:#C8A96A; letter-spacing:6px; margin-top:12px; text-shadow:0 3px 12px rgba(0,0,0,.7); }
+
+  /* ================= 梁圣模式 ================= */
+  #stage.sage {
+    background:#060C15 url("sage_bg.jpg") center center no-repeat;
+    background-size:cover;
+  }
+  .sage .blob { display:none; }
+  .sage .hero { flex:0 0 592px; width:592px; }
+  .sage .hero img, .sage .hero .halo { display:none; }
+  .sage .plate { display:block; }
+  .sage .brand { color:#F4F8FC; text-shadow:0 3px 14px rgba(0,0,0,.6); }
+  .sage .sub { color:#C8A96A; letter-spacing:1px; }
+  .sage .logo { border-radius:50%; box-shadow:0 0 0 1px rgba(216,178,106,.55), 0 8px 20px rgba(0,0,0,.55); }
+  .sage .chip { background:rgba(9,18,30,.62); border-color:rgba(216,178,106,.30); color:#E7D6AC; box-shadow:none; }
+  .sage .clock { color:#E6EEF7; text-shadow:0 3px 14px rgba(0,0,0,.6); }
+  /* 行情/天气条：深色背景上要用浅字，否则深蓝字和背景糊在一起 */
+  .sage .mkt .p { color:#EAF2FA; text-shadow:0 2px 8px rgba(0,0,0,.6); }
+  .sage .mkt.k0 .n { color:#7EC4FF; }
+  .sage .mkt.k1 .n { color:#C4A2FF; }
+  .sage .mkt.k2 .n { color:#5FE0D8; }
+  .sage .mkt.k3 .n { color:#6FE0C8; }
+  .sage .mkt.k4 .n { color:#F0C45E; }
+  .sage .mkt .up { color:#FF8A84; }
+  .sage .mkt .down { color:#5FDDA8; }
+  .sage .mkt .flat { color:#94A9BC; }
+  .sage .mkt-time { color:#EAF2FA; text-shadow:0 2px 8px rgba(0,0,0,.6); }
+  .sage .weather-bar { border-top-color:rgba(216,178,106,.28); }
+  .sage .weather-bar .wday { color:#C6D6E6; }
+  .sage .weather-bar .wcity { color:#E8C579; border-right-color:rgba(216,178,106,.3); }
+  .sage .weather-bar .wcity::before { background:#D9C184; }
+  .sage .weather-bar .wd { color:#C6D6E6; font-size:15px; }   /* 深色主题星期也统一色 */
+  .sage .weather-bar .wt { font-size:15px; }
+  .sage .weather-bar .wt.w-sunny { color:#F5CE6E; }
+  .sage .weather-bar .wt.w-cloudy { color:#B8CBDA; }
+  .sage .weather-bar .wt.w-overcast { color:#AAB4C2; }
+  .sage .weather-bar .wt.w-rain { color:#7FC0F0; }
+  .sage .weather-bar .wt.w-snow { color:#8FE0EA; }
+  .sage .weather-bar .wt.w-fog { color:#C6AEE8; }
+  .sage .weather-bar .wt.w-thunder { color:#C4A0FF; }
+  .sage .weather-bar .wn { color:#EAF2FA; }
+  .sage .weather-bar .today .wd { color:#F5CE6E; }
+  .sage .row.ai .bubble {
+    background:rgba(250,252,255,.95); color:#0B1B2B;
+    border:1px solid rgba(255,255,255,.55); box-shadow:0 14px 30px rgba(0,0,0,.45);
+  }
+  .sage .row.me .bubble {
+    background:linear-gradient(135deg,rgba(52,96,136,.92),rgba(24,46,68,.92)); color:#EAF3FB;
+    border:1px solid rgba(140,190,235,.26); box-shadow:0 14px 30px rgba(0,0,0,.42);
+  }
+  .sage .row.me .av { display:none; }
+  .sage .row.ai .av { border-radius:50%; box-shadow:0 0 0 1px rgba(216,178,106,.5), 0 6px 16px rgba(0,0,0,.55); }
+  .sage .av { box-shadow:0 6px 16px rgba(0,0,0,.55); }
+  .sage .typing i { background:#9DBBD6; }
+  .sage .sys { color:#C8A96A; }
+  .sage .sys::before, .sage .sys::after { background:linear-gradient(90deg,rgba(216,178,106,0),rgba(216,178,106,.42),rgba(216,178,106,0)); }
+  .sage .mic { background:linear-gradient(145deg,#31506E,#132538); box-shadow:0 14px 32px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.16); }
+  .sage .mic:active { transform:scale(.94); box-shadow:0 14px 32px rgba(216,178,106,.4), inset 0 1px 0 rgba(255,255,255,.16); }
+  .sage .mic svg { fill:#DCBE7C; }
+  .sage .mic:focus:not(:active) { box-shadow:0 14px 32px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.16); }
+  .sage .mic.busy { background:linear-gradient(145deg,#F5DCA0,#D9B45C); box-shadow:0 14px 32px rgba(216,178,106,.55); }
+  .sage .mic.busy svg { fill:#3A2E12; }
+  .sage .ring { border-color:rgba(216,178,106,.75); }
+  .sage .hint { color:#A8BDD2; text-shadow:0 2px 10px rgba(0,0,0,.55); }
+  .sage .hint b { color:#E2C58C; }
+  .sage .status { color:#95AAC0; text-shadow:0 2px 10px rgba(0,0,0,.6); }
+  .sage .wave span { background:#D8B26A; }
+
+  /* 音量条（本机无 SystemUI，自绘） */
+  .vol {
+    position:absolute; left:50%; bottom:150px; z-index:20; pointer-events:none;
+    display:flex; align-items:center; gap:13px; padding:11px 22px; border-radius:999px;
+    background:rgba(7,15,25,.86); border:1px solid rgba(255,255,255,.16);
+    box-shadow:0 18px 44px rgba(0,0,0,.45);
+    opacity:0; transform:translate(-50%,10px);
+    transition:opacity .2s ease, transform .2s ease;
+  }
+  .vol.show { opacity:1; transform:translate(-50%,0); }
+  .vol .vico { width:24px; height:24px; fill:#EAF3FB; flex:0 0 24px; }
+  .vol .vbar { width:230px; height:9px; border-radius:5px; background:rgba(255,255,255,.20); overflow:hidden; }
+  .vol .vbar i { display:block; height:100%; width:20%; border-radius:5px; background:linear-gradient(90deg,#4CB4FF,#8FD6FF); transition:width .12s ease; }
+  .vol .vnum { font-size:19px; font-weight:900; color:#EAF3FB; min-width:58px; text-align:right; font-variant-numeric:tabular-nums; }
+  .sage .vol { background:rgba(6,11,19,.88); border-color:rgba(216,178,106,.30); }
+  .sage .vol .vico { fill:#DCBE7C; }
+  .sage .vol .vbar i { background:linear-gradient(90deg,#B98F3E,#EBD49B); }
+  .vol.mute .vbar i { background:#8A97A6 !important; }
+
+  /* 启动遮罩 */
+  .splash {
+    position:absolute; top:0; left:0; right:0; bottom:0; z-index:9; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:20px;
+    background:linear-gradient(160deg,#EAF6FF,#F8FCFF 58%,#E3F2FD);
+    transition:opacity .55s;
+  }
+  .splash img { width:180px; height:180px; border-radius:42px; box-shadow:0 22px 48px rgba(46,155,240,.26); }
+  .splash .n { font-size:38px; font-weight:900; color:#0F3355; letter-spacing:2px; }
+  .splash .s { font-size:19px; color:#6E93B0; font-weight:800; }
+  .splash.hide { opacity:0; pointer-events:none; }
+
+  /* 动效默认关闭：4×A35 上常驻 animation 等于每帧重绘。
+     控制中心开启时由 #ccUiStyle 覆盖（见 applyUiConfig）。 */
+  body.cc-noanim *, body.cc-noanim *::before, body.cc-noanim *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .hero.listening img { will-change: auto; }
+</style>
+</head>
+<body class="cc-noanim">
+<div id="stage">
+
+  <div class="app">
+    <div class="top">
+      <div class="top-row">
+        <img class="logo" id="logo" src="avatar_192.png" alt="">
+        <div class="brand" id="brand">大肥鱼</div>
+        <div class="sub" id="sub">当前语音模型：本地</div>
+        <div class="spacer"></div>
+        <div class="clock">
+          <svg class="bat" id="batIcon" viewBox="0 0 40 22">
+            <rect x="1" y="3" width="32" height="16" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            <rect x="34.5" y="7" width="4" height="8" rx="1.6" fill="currentColor"/>
+            <rect class="bfill" id="batFill" x="3.4" y="5.2" width="28" height="11.6" rx="2"/>
+            <text id="batTxt" x="17" y="14.5">--</text>
+          </svg>
+          <span id="dateTxt"></span><span id="clock">--:--</span>
+        </div>
+      </div>
+      <div class="market-bar" id="marketBar"></div>
+      <div class="weather-bar" id="weatherBar"></div>
+    </div>
+
+    <div class="main">
+      <div class="hero" id="hero">
+        <div class="halo"></div>
+        <img id="charImg" src="char_620.png" alt="大肥鱼">
+        <div class="plate">
+          <div class="pbar"></div>
+          <div class="pn">梁圣</div>
+          <div class="pe">LIANG SHENG</div>
+        </div>
+      </div>
+      <div class="chatwrap">
+        <div class="chat" id="chat"></div>
+        <div class="chat-edge top" id="chatEdgeTop"><span class="bar"></span><span id="chatEdgeTopTxt">已到最早</span><span class="bar"></span></div>
+        <div class="chat-edge bottom" id="chatEdgeBottom"><span class="bar"></span><span id="chatEdgeBotTxt">已到最新</span><span class="bar"></span></div>
+      </div>
+    </div>
+
+    <div class="bottom">
+      <button class="mic" id="mic" aria-label="说话">
+        <span class="ring"></span>
+        <svg viewBox="0 0 24 24"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 1 0-7 0v5A3.5 3.5 0 0 0 12 15zm6-3.5a6 6 0 0 1-5 5.92V20h3v2H8v-2h3v-2.58a6 6 0 0 1-5-5.92h2a4 4 0 0 0 8 0h2z"/></svg>
+      </button>
+      <div class="hint" id="hint">点一下 <b>麦克风</b>，我就在听啦</div>
+      <div class="status" id="status"></div>
+      <div class="usage" id="usageBox">
+        <div class="ubody" id="usageBody">
+          <div class="mh statline">
+            <span class="stat"><span class="udot" id="dot"></span><span id="netTxt">语音服务 就绪</span></span>
+            <span class="stat"><span class="udot" id="usageDot"></span><span id="apiTxt">API 在线</span></span>
+          </div>
+          <div class="mrow"><span class="mk">模型</span><span class="mv" id="uModel" style="flex:1;text-align:left">—</span></div>
+          <div class="mrow"><span class="mk">tokens</span><span class="mv" id="uTotal" style="flex:1;text-align:left">—</span><span class="mlab">调用</span><span class="mv" id="uCalls" style="flex:0 0 40px">—</span></div>
+          <div class="mrow"><span class="mk">入/出</span><span class="mv" id="uSplit" style="flex:1;text-align:left">—</span></div>
+          <div class="mrow"><span class="mk">余额</span><span class="mv" id="uBalance" style="flex:1;text-align:left">—</span><span class="mlab star">★</span><span class="mv star" id="uStars" style="flex:0 0 24px">—</span><span class="refresh" id="uRefresh" title="刷新">↻</span></div>
+        </div>
+      </div>
+      <div class="mon" id="mon">
+        <div class="mbody">
+          <div class="mh"><b>系统监控</b><span class="live" id="monLive">● 2s</span></div>
+          <div class="mrow"><span class="mk">存储</span><span class="mb"><i id="monDiskBar"></i></span><span class="mv" id="monDisk">—</span></div>
+          <div class="mrow"><span class="mk">内存</span><span class="mb"><i id="monRamBar"></i></span><span class="mv" id="monRam">—</span></div>
+          <div class="mrow"><span class="mk">CPU</span><span class="mb"><i id="monCpuBar"></i></span><span class="mv" id="monCpu">—</span></div>
+          <div class="mrow"><span class="mk">温度</span><span class="mv" id="monTemp" style="flex:1;text-align:left">—</span><span class="mk">延迟</span><span class="mv" id="monLat" style="flex:1;text-align:left">—</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="vol" id="vol">
+    <svg class="vico" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4.2V4.8L8 9H4zm11.6 3a4.6 4.6 0 0 0-2.1-3.83v7.66A4.6 4.6 0 0 0 15.6 12zm-2.1-7.4v2.06a6.8 6.8 0 0 1 0 10.68v2.06a8.8 8.8 0 0 0 0-14.8z"/></svg>
+    <div class="vbar"><i id="vfill"></i></div>
+    <div class="vnum" id="vnum">20%</div>
+  </div>
+
+  <div class="splash" id="splash">
+    <img id="splashImg" src="avatar_192.png" alt="">
+    <div class="n" id="splashName">大肥鱼</div>
+    <div class="s" id="bootTxt">正在唤醒小鲸鱼…</div>
+  </div>
+</div>
+
+<!-- 快捷设置面板必须在 #stage 外面：stage 有 scale transform，
+     里面的 position:fixed 会相对 stage 定位（fixed 失效），抓手条会错位被盖住 -->
+<div class="qshandle" id="qshandle" title="快捷设置"></div>
+<div class="qsback" id="qsback"></div>
+<div class="qs" id="qs">
+  <div class="qshd"><span>快捷设置</span><span style="font-size:12px;font-weight:700;color:#7E9BB3">上划收起</span></div>
+  <div class="qsrow"><label>亮度</label><input type="range" id="qsBright" min="-1" max="1" step="0.05"><span class="qv" id="qsBrightV">-0.5</span></div>
+  <div class="qsrow"><label>音量</label><input type="range" id="qsVol" min="0" max="15" step="1"><span class="qv" id="qsVolV">8</span></div>
+  <div class="qsbtns">
+    <button class="reb" id="qsReboot">重启设备</button>
+    <button class="down" id="qsShutdown">关机</button>
+  </div>
+</div>
+
+<script>
+console.log('UI v4 build 1202-v0.84');
+var API = 'http://127.0.0.1:8899';
+var TTS = 'http://127.0.0.1:8899/api/tts';            // 音箱本地合成，不依赖电脑
+var DESIGN_W = 1280, DESIGN_H = 800;
+
+/* 两套人设：语音、头像、文案 */
+var P = {
+  fish: {
+    name: '大肥鱼', title: '大肥鱼', sub: '当前语音模型：本地', av: 'avatar_192.png',
+    voice: 'zh-CN-XiaoyiNeural', pitch: 28, rate: 4,
+    hint: '点一下 <b>麦克风</b>，我就在听啦',
+    hello: '你好呀，我是大肥鱼～点下面的麦克风，跟我说句话吧！',
+    back: '大肥鱼回来啦～想我了吗？'
+  },
+  sage: {
+    name: '梁圣', title: '梁圣', sub: '当前语音模型：本地', av: 'avatar_sage.png',
+    voice: 'zh-CN-YunjianNeural', pitch: -22, rate: -18,
+    hint: '汝有何言，但讲无妨',
+    hello: '本座在此。',
+    back: '本座在此。'
+  }
+};
+
+var mode = 'fish';
+var busy = false;
+var busyT0 = 0;
+var currentAudio = null;
+var speakSeq = 0;      // 每次播报递增，用来让上一轮的调度器失效
+var wakeWant = true;
+var wakeSent = null;
+var wakeGuard = null;
+var toastTimer = null;
+var chatHist = [];   // 不能叫 history：window.history 只读，会被静默忽略
+
+var chat = document.getElementById('chat');
+var mic = document.getElementById('mic');
+var hero = document.getElementById('hero');
+var statusEl = document.getElementById('status');
+var dot = document.getElementById('dot');
+var netTxt = document.getElementById('netTxt');
+var stage = document.getElementById('stage');
+
+/* ---------- 视口自适应 ---------- */
+function fit(){
+  var s = Math.min(window.innerWidth / DESIGN_W, window.innerHeight / DESIGN_H);
+  stage.style.transform = 'scale(' + s + ')';
+}
+window.addEventListener('resize', fit); fit();
+
+/* ---------- 工具 ---------- */
+function scrollDown(){
+  chat.scrollTop = chat.scrollHeight;
+  setTimeout(updateChatEdges, 0);
+}
+
+/* 对话区上下边缘视效：
+   - 到达边界时持续显示水平提示条（带短横线），离开边界才隐藏
+   - 在边界继续滚动时，内容轻微位移再弹回，模拟手机「拉不动」手感 */
+var _edgeTop = document.getElementById('chatEdgeTop');
+var _edgeBot = document.getElementById('chatEdgeBottom');
+var _edgeTopTxt = document.getElementById('chatEdgeTopTxt');
+var _edgeBotTxt = document.getElementById('chatEdgeBotTxt');
+var _rubberTimer = null;
+var _edgeHideTimer = null;
+function rubber(which){
+  if (!chat) return;
+  chat.classList.remove('rubber-top','rubber-bottom');
+  void chat.offsetWidth;                    // 强制重排，让连续触发也能重新动画
+  chat.classList.add(which);
+  if (_rubberTimer) clearTimeout(_rubberTimer);
+  _rubberTimer = setTimeout(function(){
+    chat.classList.remove('rubber-top','rubber-bottom');
+  }, 300);
+}
+function updateChatEdges(){
+  if (!chat || !_edgeTop || !_edgeBot) return;
+  var max = chat.scrollHeight - chat.clientHeight;
+  if (max <= 2) {                             // 内容没超出，两端都不显示
+    _edgeTop.classList.remove('show');
+    _edgeBot.classList.remove('show');
+    return;
+  }
+  var top = chat.scrollTop;
+  var atTop = top <= 2, atBot = top >= max - 2;
+  _edgeTopTxt.textContent = atTop ? '已到最早' : '上面还有更早的对话';
+  _edgeBotTxt.textContent = atBot ? '已到最新' : '下面还有新对话';
+  _edgeTop.classList.toggle('show', atTop);
+  _edgeBot.classList.toggle('show', atBot);
+  // 停止滑动 0.7 秒后自动收起提示，不长期遮挡内容
+  if (_edgeHideTimer) clearTimeout(_edgeHideTimer);
+  _edgeHideTimer = setTimeout(function(){
+    _edgeTop.classList.remove('show');
+    _edgeBot.classList.remove('show');
+  }, 700);
+}
+if (chat) {
+  chat.addEventListener('scroll', updateChatEdges, {passive:true});
+  // 鼠标滚轮在边界继续滚时触发回弹
+  chat.addEventListener('wheel', function(e){
+    var max = chat.scrollHeight - chat.clientHeight;
+    if (max <= 2) return;
+    if (e.deltaY < 0 && chat.scrollTop <= 2) rubber('rubber-top');
+    else if (e.deltaY > 0 && chat.scrollTop >= max - 2) rubber('rubber-bottom');
+  }, {passive:true});
+  // 触屏拖到边界继续拽时触发回弹
+  var _touchY = 0;
+  chat.addEventListener('touchstart', function(e){ _touchY = e.touches[0].clientY; }, {passive:true});
+  chat.addEventListener('touchmove', function(e){
+    var max = chat.scrollHeight - chat.clientHeight;
+    if (max <= 2) return;
+    var dy = e.touches[0].clientY - _touchY;
+    if (dy > 0 && chat.scrollTop <= 2) rubber('rubber-top');
+    else if (dy < 0 && chat.scrollTop >= max - 2) rubber('rubber-bottom');
+  }, {passive:true});
+}
+window.addEventListener('resize', updateChatEdges);
+setTimeout(updateChatEdges, 300);
+
+function setStatus(html){
+  if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+  statusEl.innerHTML = html || '';
+}
+
+function toast(text, ms){
+  statusEl.textContent = text || '';
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ statusEl.textContent = ''; toastTimer = null; }, ms || 2400);
+}
+
+function addSys(text){
+  var d = document.createElement('div');
+  d.className = 'sys';
+  d.textContent = text;
+  chat.appendChild(d); scrollDown();
+}
+
+/* 消息区不是无底洞：这东西要在家常开，一天几十轮对话，DOM 节点和 chatHist
+   只增不减的话，跑上一周就是一个卡顿的页面。只留最近 40 条。 */
+var MAX_ROWS = 40;
+function trimChat(){
+  while (chat.children.length > MAX_ROWS) chat.removeChild(chat.children[0]);
+  if (chatHist.length > MAX_ROWS) chatHist = chatHist.slice(-MAX_ROWS);
+}
+
+function addRow(side, text){
+  var row = document.createElement('div');
+  row.className = 'row ' + side;
+  row.innerHTML = '<img class="av" src="' + P[mode].av + '"><div class="bubble"></div>';
+  row.querySelector('.bubble').textContent = text;
+  chat.appendChild(row); scrollDown();
+  trimChat();
+  return row.querySelector('.bubble');
+}
+
+/* 对话里插入一张「闹钟/备忘/日程」卡片，一页放得下 */
+var CARD_ICO = {alarm:'⏰', note:'📝', event:'📅'};
+var CARD_FOOT = {alarm:'说「设个闹钟明早七点」添加',
+                 note:'说「记住买牛奶」添加', event:'说「安排周五三点开会」添加'};
+function renderCardInto(b, c){
+  if (!b || !c) return b;
+  var rows = c.rows || [];
+  var h = '<div class="pcard"><div class="chd"><div class="cico">' +
+          (CARD_ICO[c.kind] || '📋') + '</div><div class="ct">' +
+          (c.title || '清单') + '</div><div class="cs">' + (c.sub || '') + '</div></div>';
+  if (!rows.length) {
+    h += '<div class="cempty">还没有内容，说一句话就能添加～</div>';
+  } else {
+    for (var i = 0; i < rows.length && i < 7; i++) {
+      var r = rows[i];
+      h += '<div class="crow"><div class="cday">' + esc(r.day) +
+           '</div><div class="ctime">' + esc(r.time) +
+           '</div><div class="ctxt">' + esc(r.text) + '</div></div>';
+    }
+  }
+  h += '<div class="cft">' + (CARD_FOOT[c.kind] || '') + '</div></div>';
+  b.className = 'bubble cardhost';
+  b.innerHTML = h;
+  scrollDown();
+  return b;
+}
+function addCard(c){
+  if (!c) return;
+  renderCardInto(addRow('ai', ''), c);
+}
+function esc(s){
+  return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function addTyping(){
+  var row = document.createElement('div');
+  row.className = 'row ai';
+  row.innerHTML = '<img class="av" src="' + P[mode].av + '"><div class="bubble"><span class="typing"><i></i><i></i><i></i></span></div>';
+  chat.appendChild(row); scrollDown();
+  return row;
+}
+
+/* 原来是一字一字蹦出来的打字机效果（每 32ms 一个 setTimeout，60 字的回答要
+   二十来次回调 + 二十来次重排 + 二十来次 scrollDown）。语音早就念完了，
+   屏幕上还在蹦字，纯属拖累；而且截屏时经常拍到半截浅色的字。
+   直接一次性贴上去，函数名保留，调用点不用改。 */
+function typeOut(el, text, done){
+  el.textContent = text;
+  scrollDown();
+  if (done) done();
+}
+
+/* ---------- 语音播放 ---------- */
+/* 唤醒开关：只在状态真的变了才发请求，发失败的下一轮 poll 会自动补发，
+   否则一次丢包就会让唤醒永远关着，表现就是「喊它没反应」 */
+function setWake(active){
+  wakeWant = !!active;
+  pushWake();
+}
+
+function pushWake(){
+  if (wakeSent === wakeWant) return;
+  var want = wakeWant;
+  wakeSent = want;
+  try {
+    fetch(API + '/api/wake', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({active: want})
+    }).then(function(r){ return r.json(); }).catch(function(){ wakeSent = null; });
+  } catch(e){ wakeSent = null; }
+}
+
+function stopSpeak(){
+  speakSeq += 1;                 // 让上一轮还在排队的句子全部作废
+  if (currentAudio) { try { currentAudio.pause(); } catch(e){} currentAudio = null; }
+  if (wakeGuard) { clearTimeout(wakeGuard); wakeGuard = null; }
+  setWake(true);
+}
+
+function ttsUrl(base, text){
+  var p = P[mode];
+  return base + '?text=' + encodeURIComponent(text) +
+         '&voice=' + p.voice + '&pitch=' + p.pitch + '&rate=' + p.rate;
+}
+
+/* 按句切分：整段一次性合成要等两三秒才出声，长回复更久。
+   切成句子并行合成、按顺序播，第一句先响起来，后面几秒正好用来合成。
+   只按句末标点切，单句太长才退一步按逗号切，尽量保住语调连贯。 */
+function splitSpeech(text){
+  var HARD = '。！？；!?;\n', SOFT = '，、,';
+  var MAX = 40, out = [], buf = '';
+  for (var i = 0; i < text.length; i++){
+    buf += text.charAt(i);
+    var hard = HARD.indexOf(text.charAt(i)) >= 0;
+    if (hard){
+      if (buf.trim()) out.push(buf.trim());
+      buf = '';
+    } else if (buf.length >= MAX){
+      var cut = -1;
+      for (var k = 0; k < SOFT.length; k++){
+        cut = Math.max(cut, buf.lastIndexOf(SOFT.charAt(k)));
+      }
+      if (cut > MAX * 0.4){
+        if (buf.slice(0, cut + 1).trim()) out.push(buf.slice(0, cut + 1).trim());
+        buf = buf.slice(cut + 1);
+      } else {
+        if (buf.trim()) out.push(buf.trim());
+        buf = '';
+      }
+    }
+  }
+  if (buf.trim()) out.push(buf.trim());
+  // 「嗯。」「好的。」这种太短的句子单独合成不值当，也不自然，并到相邻那段
+  var merged = [];
+  for (var j = 0; j < out.length; j++){
+    if (merged.length && (out[j].length < 8 || merged[merged.length - 1].length < 8)){
+      merged[merged.length - 1] += out[j];
+    } else {
+      merged.push(out[j]);
+    }
+  }
+  out = merged;
+  // 段数别太多，否则一口气并发十几个请求反而拖慢第一句
+  if (out.length > 8){
+    out = out.slice(0, 7).concat([out.slice(7).join('')]);
+  }
+  return out.length ? out : [text];
+}
+
+// 底层：把若干片段排片并顺序播完（已验证的播放逻辑，原 speak 原封不动）
+function playSegments(segs, seq){
+  text = (segs || []).join('');
+  if (!text.trim()) return;
+  var base = TTS;
+  var players = [];
+  var i = 0;
+
+  var finish = function(){
+    if (seq !== speakSeq) return;
+    currentAudio = null;
+    if (wakeGuard) { clearTimeout(wakeGuard); wakeGuard = null; }
+    setWake(true);
+  };
+
+  var armGuard = function(ms){
+    if (wakeGuard) clearTimeout(wakeGuard);
+    wakeGuard = setTimeout(function(){
+      if (seq !== speakSeq) return;
+      speakSeq += 1;
+      currentAudio = null;
+      if (wakeGuard) { clearTimeout(wakeGuard); wakeGuard = null; }
+      console.warn('tts 超时，强制恢复唤醒');
+      setWake(true);
+    }, ms);
+  };
+
+  var timers = [];
+  var build = function(){
+    var t;
+    for (t = 0; t < timers.length; t++) clearTimeout(timers[t]);
+    timers = [];
+    players = [];
+    for (var k = 0; k < segs.length; k++){
+      var el = new Audio();
+      el.preload = 'auto';
+      players.push(el);
+      if (k === 0){
+        el.src = ttsUrl(base, segs[k]);
+      } else {
+        (function(el2, st, delay){
+          timers.push(setTimeout(function(){ el2.src = ttsUrl(base, st); }, delay));
+        })(el, segs[k], 350 * k);
+      }
+    }
+  };
+
+  var step = function(k){
+    if (seq !== speakSeq) return;
+    if (k >= players.length) { finish(); return; }
+    var el = players[k];
+    currentAudio = el;
+    armGuard(14000);
+    var adv = false;
+    el.onplaying = function(){
+      var d = el.duration;
+      if (isFinite(d) && d > 0) armGuard(d * 1000 + 5000);
+    };
+    el.onended = function(){
+      if (adv) return;
+      adv = true;
+      step(k + 1);
+    };
+    el.onerror = function(){
+      if (seq !== speakSeq || adv) return;
+      adv = true;
+      // 原来这里会 fallback 到 PC 的 8900 端口，但那个服务早不用了，
+      // 失败时只会白等超时。服务端已有换连接重试，这里直接跳过即可。
+      console.warn('tts 这句失败，跳过');
+      step(k + 1);
+    };
+    el.play().catch(function(e){
+      console.warn('play blocked', e);
+      if (adv) return;
+      adv = true;
+      step(k + 1);
+    });
+  };
+
+  build();
+  setWake(false);
+  step(0);
+}
+
+// 一次性播完整段（点按麦克风、问候语、人设切换等老路径）
+function speak(text){
+  stopSpeak();
+  text = (text || '').trim();
+  if (!text) return;
+  playSegments(splitSpeech(text), speakSeq);
+}
+
+/* ---------- 流式播报：第一句先播，后续句子静默排队 ----------
+   DeepSeek 逐句推过来。设计要点：
+   1) 不能每句都调 speak() —— 那会 stopSpeak() 把上一句掐掉。
+   2) 已经开播的这一批不打断；新句子进来只追加到待播队列。
+   3) 待播队列在前一批播放期间就开始合成（设 src 即触发预取），
+      这样前一句刚停，下一句立刻就能出声。 */
+var speakStream = null;
+
+function streamBegin(q){
+  stopSpeak();
+  speakStream = { q: q || '', seq: speakSeq, parts: [], played: 0,
+                  running: false, finished: false };
+}
+
+function streamPush(sentence, idx){
+  var ss = speakStream;
+  if (!ss || ss.finished || ss.seq !== speakSeq) return;
+  sentence = (sentence || '').trim();
+  if (!sentence) return;
+  ss.parts[idx] = sentence;
+  // 只入队，不在这里起播/打断。统一的 watcher 负责取下一批。
+  ss.pump();
+}
+
+function streamEnd(){
+  var ss = speakStream;
+  if (!ss) return;
+  ss.finished = true;
+  ss.pump();
+}
+
+// 给队列对象装上 pump：唯一一个循环，播完才取下一批，绝不中途打断。
+function streamBegin(q){
+  stopSpeak();
+  var ss = { q: q || '', seq: speakSeq, parts: [], played: 0,
+             running: false, finished: false, watcher: null };
+
+  ss.pump = function(){
+    var self = this;
+    if (this.seq !== speakSeq) return;
+    if (this.running) return;                  // 正在播，新句子只入队
+
+    var rest = [];
+    for (var k = this.played; k < this.parts.length; k++){
+      if (this.parts[k]) rest = rest.concat(splitSpeech(this.parts[k]));
+    }
+    if (!rest.length){
+      if (this.finished) speakStream = null;   // 全播完，释放
+      return;
+    }
+    this.played = this.parts.length;
+    this.running = true;
+    playSegments(rest, this.seq);
+
+    if (!this.watcher){
+      this.watcher = setInterval(function(){
+        if (self.seq !== speakSeq){ clearInterval(self.watcher); return; }
+        if (currentAudio !== null) return;     // 还在播，等下一轮
+        clearInterval(self.watcher);
+        self.watcher = null;
+        self.running = false;
+        self.pump();                           // 播完了，取下一批
+      }, 250);
+    }
+  };
+
+  speakStream = ss;
+}
+
+/* 语音模型标注：读后端引擎配置，本地显示「本地」，云端显示「云端 + 模型名」 */
+var UI_CFG = null;
+function updateVoiceLabel(){
+  fetch(API + '/api/config', {cache:'no-store'}).then(function(r){ return r.json(); })
+    .then(function(c){
+      UI_CFG = c;
+      var asr = (c.asr || {}).engine || 'vosk';
+      var label;
+      if (asr === 'vosk' || asr === 'local') label = '当前语音模型：本地';
+      else {
+        var model = (c.llm || {}).model || '';
+        label = '当前语音模型：云端' + (model ? ' ' + model : '');
+      }
+      document.getElementById('sub').textContent = label;
+      // 引擎明细：_runtime.asr 是实际在用的识别引擎（sherpa CTC）
+      var eng = (c._runtime || {}).asr;
+      if (eng) document.getElementById('sub').textContent = '语音模型：' + eng;
+      // 问候语：控制中心改过 ui.greeting 就用配置的，否则用内置文案
+      if (document.getElementById('splash') &&
+          !document.getElementById('splash').classList.contains('hide') &&
+          chat.children.length === 0) {
+        var g = (c.ui || {}).greeting;
+        addRow('ai', g || P[mode].hello);
+        speak(g || P[mode].hello);
+      }
+    }).catch(function(){ /* 读不到就保留默认「本地」 */ });
+}
+
+/* ---------- 主题切换 ---------- */
+function applyMode(m, announce){
+  if (!P[m]) return;
+  var changed = (m !== mode);
+  mode = m;
+  var p = P[m];
+  stage.className = (m === 'sage') ? 'sage' : '';
+  document.body.className = (m === 'sage') ? 'sage' : '';
+  document.title = p.title;
+  document.getElementById('logo').src = p.av;
+  document.getElementById('splashImg').src = p.av;
+  document.getElementById('splashName').textContent = p.name;
+  document.getElementById('brand').textContent = p.name;
+  document.getElementById('sub').textContent = p.sub;
+  updateVoiceLabel();   // 用真实引擎标注覆盖，避免切主题后退回静态文案
+  document.getElementById('hint').innerHTML = p.hint;
+  var avs = document.querySelectorAll('.av');
+  for (var i = 0; i < avs.length; i++) avs[i].src = p.av;
+
+  if (changed && announce) {
+    stopSpeak();
+    chat.innerHTML = '';
+    chatHist = [];
+    if (m !== 'sage') addSys('大肥鱼 已上线');
+    var hi = (m === 'sage') ? p.hello : p.back;
+    addRow('ai', hi);
+    setTimeout(function(){ speak(hi); }, 260);
+  }
+}
+
+/* ---------- 对话 ---------- */
+/* 所有请求带超时：宁可报错重来，也不能把 busy 卡死 */
+function racer(p, ms, tag){
+  return new Promise(function(res, rej){
+    var done = false;
+    var t = setTimeout(function(){
+      if (!done) { done = true; rej(new Error(tag + '超时')); }
+    }, ms);
+    p.then(function(v){ if (!done) { done = true; clearTimeout(t); res(v); } },
+           function(e){ if (!done) { done = true; clearTimeout(t); rej(e); } });
+  });
+}
+
+function api(path, body, ms){
+  return racer(fetch(API + path, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body || {})
+  }).then(function(r){ return r.json(); }), ms, path);
+}
+
+function idle(){
+  busy = false;
+  busyT0 = 0;
+  mic.classList.remove('busy');
+  hero.classList.remove('listening');
+}
+
+/* 进忙碌态：所有入口都走这里，保证 busyT0 一定被设上 */
+function startBusy(){
+  busy = true;
+  busyT0 = Date.now();
+  stopSpeak();
+  mic.classList.add('busy');
+}
+
+/* 一轮对话的结果统一从这里落地：服务端推送和按钮请求共用 */
+var pending = null;      /* 正在等待回答的「…」气泡 */
+var lastQ = '';          /* 已经显示过的问题，避免重复上屏 */
+
+/* 去重：同一问题可能被 heard / partial / turn 多条事件重复落地，
+   用「问题文本 + 轮次」做键，短时间内相同问题只上屏一次。 */
+var _lastHeardQ = '', _lastHeardAt = 0;
+function onHeard(ev){
+  if (!ev || !ev.q) return;
+  console.log('[dfy] heard ' + ev.q);
+  var now = Date.now();
+  if (ev.q === _lastHeardQ && now - _lastHeardAt < 4000) {
+    // 4 秒内同一个问题：只更新状态，不再重复插气泡/入历史
+    if (pending) { pending.remove(); pending = addTyping(); }
+    return;
+  }
+  _lastHeardQ = ev.q; _lastHeardAt = now;
+  if (!ev.streaming) stopSpeak();
+  addRow('me', ev.q);
+  chatHist.push({role:'user', content: ev.q});
+  lastQ = ev.q;
+  setStatus('让我想想…');
+  if (pending) pending.remove();
+  pending = addTyping();
+}
+
+/* 流式逐句：第一句立刻开播，后续句子排队，文字也逐句贴出来 */
+function onPartial(ev){
+  if (!ev || !ev.text) return;
+  if (!speakStream || speakStream.q !== ev.q) {
+    streamBegin(ev.q);
+    if (pending) { pending.remove(); pending = null; }
+    if (lastQ !== ev.q) {
+      addRow('me', ev.q);
+      chatHist.push({role:'user', content: ev.q});
+      lastQ = ev.q;
+    }
+    if (!window.__streamAiRow) window.__streamAiRow = addRow('ai', '');
+  }
+  setStatus('');
+  // 同一句 idx 重复送达时不再拼接文字（防重复上屏），但仍交给 streamPush 去重入队
+  var idx = ev.idx || 0;
+  if (speakStream && speakStream.parts[idx] === undefined && window.__streamAiRow) {
+    var cur = window.__streamAiRow.textContent || '';
+    window.__streamAiRow.textContent = cur + ev.text;
+  }
+  streamPush(ev.text, idx);
+}
+
+var _lastTurnKey = '', _lastTurnAt = 0;
+function showTurn(ev){
+  console.log('[dfy] turn q=' + (ev.q || '').slice(0, 12) + ' lastQ=' + (lastQ || '').slice(0, 12) + ' ans=' + (ev.answer || '').length);
+  // 同一轮 turn 事件重复送达：4 秒内同问题同答案直接丢弃，避免重复播报/上屏
+  var key = (ev.q || '') + '|' + (ev.answer || '');
+  var now = Date.now();
+  if (key === _lastTurnKey && now - _lastTurnAt < 4000) return;
+  _lastTurnKey = key; _lastTurnAt = now;
+  if (pending) { pending.remove(); pending = null; }
+  idle();
+  if (ev.mode && ev.mode !== mode) applyMode(ev.mode, false);
+  if (!ev.q) {
+    setStatus(ev.err ? '没听到声音，再来一次吧' : '没听清呢，再说一次嘛～');
+    setTimeout(function(){ setStatus(''); }, 2400);
+    return;
+  }
+  if (!ev.streamed) stopSpeak();   // 流式路径的队列还在播，不能打断
+  if (ev.q !== lastQ) {
+    addRow('me', ev.q);
+    chatHist.push({role:'user', content: ev.q});
+  }
+  lastQ = '';
+  var ans = ev.answer || '嗯…我没想好';
+  chatHist.push({role:'assistant', content: ans});
+  if (ev.card) {
+    // 带卡片：把 partial 建的气泡直接变成卡片，不再重复插一条。
+    // 回答文字已由 partial 队列播报过了，屏幕上只留一眼能看完的清单。
+    var cb = window.__streamAiRow || addRow('ai', '');
+    window.__streamAiRow = null;
+    renderCardInto(cb, ev.card);
+    streamEnd();
+    setStatus('');
+  } else if (ev.streamed && window.__streamAiRow) {
+    // 流式路径：partial 已经建了气泡并逐句填字，这里**复用同一个气泡**补全。
+    var b = window.__streamAiRow;
+    window.__streamAiRow = null;
+    b.textContent = ans;          // 直接补全文（partial 可能少最后一句）
+    streamEnd();
+    setStatus('');
+  } else {
+    var b2 = addRow('ai', '');
+    speak(ans);
+    typeOut(b2, ans, function(){ setStatus(''); });
+  }
+  refreshUsage(false);   // 对话结束刷新一次用量/余额
+}
+
+/* 独立的 card 事件（前端主动拉或闹钟触发时用）：新插一条卡片气泡 */
+function onCard(ev){
+  if (!ev || !ev.card) return;
+  idle();
+  addCard(ev.card);
+}
+function onAlarm(ev){
+  if (!ev) return;
+  addSys('⏰ 闹钟：' + (ev.text || '时间到'));
+  if (ev.answer) speak(ev.answer);
+}
+
+/* 麦克风按钮：一次请求完成录音 + 识别 + 回答 */
+function micTurn(){
+  if (busy) return;
+  startBusy();
+  hero.classList.add('listening');
+  setStatus('<span class="wave"><span></span><span></span><span></span><span></span><span></span></span>在听啦，说完会自动停…');
+  api('/api/turn', {seconds: 6}, 55000).then(function(j){
+    if (j.err === 'busy') {
+      idle();
+      toast('还在忙上一句，等一下～');
+      return;
+    }
+    // HTTP 响应到达 = 服务端这一轮已结束（录音+识别+回答全部完成），
+    // 忙态必须在这里复位。曾经的 bug：流式分支各条路径都不调 idle()，
+    // 而轮询到的 turn 事件又被 showTurn() 去重挡掉，两边都以为对方复位，
+    // 结果按钮红到 60 秒看门狗才救回来。
+    idle();
+    if (j.type === 'mode') {
+      onMode(j);
+      return;
+    }
+    // 流式路径：partial/turn 事件已经通过长轮询落地了（showTurn 已建气泡并播报），
+    // 这里不能再 addRow / chatHist.push，否则同一个回答上屏两遍。
+    // 只有当事件确实没到（长轮询慢一拍）时才兜底补一条。
+    if (j.streamed && speakStream) {
+      if (pending) { pending.remove(); pending = null; }
+      var sameTurn = (j.q === _lastTurnKey.split('|')[0]) && (Date.now() - _lastTurnAt < 4000);
+      if (sameTurn) {
+        // 事件已处理过：只确保队列收尾，不重复上屏
+        window.__streamAiRow = null;
+        streamEnd();
+        setStatus('');
+        refreshUsage(false);
+        return;
+      }
+      if (!window.__streamAiRow) window.__streamAiRow = addRow('ai', '');
+      window.__streamAiRow.textContent = j.answer || '';
+      chatHist.push({role:'assistant', content: j.answer || ''});
+      lastQ = j.q || '';
+      _lastTurnKey = (j.q || '') + '|' + (j.answer || '');
+      _lastTurnAt = Date.now();
+      window.__streamAiRow = null;
+      streamEnd();
+      setStatus('');
+      refreshUsage(false);   // 对话结束刷新一次用量/余额
+    } else {
+      showTurn(j);
+    }
+  }).catch(function(e){
+    idle();
+    setStatus('出了点问题：' + e.message);
+    setTimeout(function(){ setStatus(''); }, 3200);
+  });
+}
+
+mic.addEventListener('click', micTurn);
+document.addEventListener('touchstart', function(){ try { if (AC && AC.state === 'suspended') AC.resume(); } catch(e){} }, true);
+document.addEventListener('click', function(){ try { if (AC && AC.state === 'suspended') AC.resume(); } catch(e){} }, true);
+
+/* ---------- 唤醒事件 ---------- */
+/* 唤起时先「叮」一声：不响一下，用户根本不知道该什么时候开口 */
+var AC = null;
+function ding(){
+  try {
+    if (!AC) {
+      var C = window.AudioContext || window.webkitAudioContext;
+      if (!C) { console.log('[dfy] no AudioContext'); return; }
+      AC = new C();
+    }
+    if (AC.state === 'suspended') AC.resume();
+    var t = AC.currentTime;
+    for (var i = 0; i < 2; i++) {
+      var o = AC.createOscillator(), g = AC.createGain();
+      o.type = 'sine';
+      o.frequency.value = (i === 0) ? 880 : 1320;
+      var t0 = t + i * 0.085;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.09, t0 + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.075);
+      o.connect(g); g.connect(AC.destination);
+      o.start(t0); o.stop(t0 + 0.09);
+    }
+    console.log('[dfy] ding');
+  } catch (e) { console.log('[dfy] ding err ' + e.message); }
+}
+
+/* 唤醒之后服务端会自己把这句话录完，前端只负责把「在听」亮起来 */
+function onWake(ev){
+  if (busy) return;
+  startBusy();
+  ding();
+  hero.classList.add('listening');
+  setStatus('<span class="wave"><span></span><span></span><span></span><span></span><span></span></span>在听啦…');
+}
+
+/* 切人设：先复位忙态，否则「召唤梁圣」之后界面会一直转着 */
+function onMode(ev){
+  idle();
+  if (pending) { pending.remove(); pending = null; }
+  lastQ = '';
+  setStatus('');
+  if (ev.mode && ev.mode !== mode) applyMode(ev.mode, true);
+}
+
+/* ---------- 轮询服务端事件（长轮询：没事件就挂住等，省电） ---------- */
+/* 控制中心改的界面配置：动效开关 / 字号缩放，随事件轮询下发。
+   只在值真变了才写 DOM，避免每 600ms 重排一次。 */
+var _uiCfg = null;
+function applyUiConfig(ui){
+  if (!ui) return;
+  var anim = !!ui.animation, scale = Number(ui.font_scale) || 1;
+  if (_uiCfg && _uiCfg.animation === anim && _uiCfg.font_scale === scale) return;
+  _uiCfg = {animation:anim, font_scale:scale};
+  document.body.classList.toggle('cc-noanim', !anim);
+  document.documentElement.style.fontSize = (16 * scale) + 'px';
+}
+
+function poll(){
+  var t0 = Date.now(), got = 0;
+  fetch(API + '/api/events?wait=20', {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(j){
+    if (j.mode && j.mode !== mode) applyMode(j.mode, true);
+    applyUiConfig(j.ui);
+    var evs = j.events || [];
+    got = evs.length;
+    for (var i = 0; i < evs.length; i++) {
+      var ev = evs[i];
+      console.log('[dfy] ev=' + ev.type + ' q=' + (ev.q || '').slice(0, 12) + ' busy=' + busy);
+      try {
+        if (ev.type === 'wake') { onWake(ev); }
+        else if (ev.type === 'heard') { onHeard(ev); }
+        else if (ev.type === 'partial') { onPartial(ev); }
+        else if (ev.type === 'turn') { showTurn(ev); }
+        else if (ev.type === 'card') { onCard(ev); }
+        else if (ev.type === 'alarm') { onAlarm(ev); }
+        else if (ev.type === 'toast') { toast(ev.text); }
+        else if (ev.type === 'mode') { onMode(ev); }
+      } catch (e) {
+        console.log('[dfy] EVT ERR ' + ev.type + ' ' + e.message);
+        idle();
+        setStatus('界面出错：' + e.message);
+        setTimeout(function(){ setStatus(''); }, 4000);
+      }
+    }
+  }).catch(function(){
+    dot.className = 'udot off'; netTxt.textContent = '语音服务 未启动';
+  }).then(function(){
+    // 上一轮结束再排下一轮，避免请求慢时越堆越多。
+    // 服务端支持长轮询时这一轮会挂 20s；如果不支持（秒回且没事件），
+    // 就退化成 600ms 一次，绝不能空转。
+    pushWake();
+    var dt = Date.now() - t0;
+    setTimeout(poll, (got || dt > 300) ? 0 : 600);
+  });
+}
+
+/* ---------- 音量条（原生按键触发） ---------- */
+var volEl = document.getElementById('vol');
+var vfill = document.getElementById('vfill');
+var vnum = document.getElementById('vnum');
+var volTimer = null;
+
+window.onVolume = function(cur, max, muted){
+  var pct = (max > 0) ? Math.round(cur * 100 / max) : 0;
+  vfill.style.width = pct + '%';
+  vnum.textContent = muted ? '静音' : (pct + '%');
+  if (muted) volEl.classList.add('mute'); else volEl.classList.remove('mute');
+  volEl.classList.add('show');
+  if (volTimer) clearTimeout(volTimer);
+  volTimer = setTimeout(function(){ volEl.classList.remove('show'); }, 1500);
+};
+
+/* ---------- 时钟 / 健康 ---------- */
+var _lastClock = '';
+function tick(){
+  var d = new Date();
+  var v = String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+  if (v === _lastClock) return;   // 同一分钟不重排重绘
+  _lastClock = v;
+  document.getElementById('clock').textContent = v;
+  var wk = ['日','一','二','三','四','五','六'][d.getDay()];
+  document.getElementById('dateTxt').textContent =
+    (d.getMonth()+1) + '月' + d.getDate() + '日 周' + wk + '  ';
+}
+setInterval(tick, 1000); tick();
+
+function health(){
+  return fetch(API + '/health', {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(j){
+    dot.className = 'udot'; netTxt.textContent = '语音服务 就绪';
+    if (j.mode && j.mode !== mode) applyMode(j.mode, true);
+    return true;
+  }).catch(function(){
+    dot.className = 'udot off'; netTxt.textContent = '语音服务 未启动';
+    return false;
+  });
+}
+
+/* ---------- 启动 ---------- */
+/* 兜底看门狗：任何原因让 busy 卡住，60 秒后强制复位，绝不允许界面假死 */
+setInterval(function(){
+  if (busy && busyT0 && Date.now() - busyT0 > 60000) {
+    idle();
+    setStatus('刚才卡了一下，再说一次吧');
+    setTimeout(function(){ setStatus(''); }, 2600);
+  }
+}, 1000);
+
+window.onerror = function(msg, src, line){
+  console.log('[dfy] ONERROR ' + msg + ' @' + line);
+  setStatus('脚本出错：' + msg);
+  setTimeout(function(){ setStatus(''); }, 4000);
+};
+
+window.addEventListener('unhandledrejection', function(e){
+  var r = e && e.reason;
+  console.log('[dfy] REJECT ' + (r && r.message ? r.message : r));
+});
+
+/* ---------- 底栏用量横条 ----------
+   常驻显示，不收起。刷新时机：每次对话结束后调一次 refreshUsage()；
+   余额在服务端有 5 分钟缓存，所以对话结束刷新也不会打爆接口。 */
+function fmtNum(n){
+  n = Number(n) || 0;
+  return n >= 10000 ? (n/10000).toFixed(1) + '万' : String(n);
+}
+function refreshUsage(force){
+  return fetch(API + '/api/stats' + (force ? '?force=1' : ''), {cache:'no-store'})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      var u = j.usage || {}, b = j.balance || {};
+      document.getElementById('uModel').textContent = j.model || '—';
+      document.getElementById('uTotal').textContent = fmtNum(u.total);
+      document.getElementById('uSplit').textContent =
+        fmtNum(u.prompt) + ' / ' + fmtNum(u.completion);
+      document.getElementById('uCalls').textContent = u.calls || 0;
+      var bal = b.value;
+      document.getElementById('uBalance').textContent =
+        (bal === null || bal === undefined)
+          ? (b.err ? '不可用' : '查询中…')
+          : (bal + ' ' + (b.currency || 'CNY'));
+      var gh = j.github || {}, st = gh.stars || {};
+      document.getElementById('uStars').textContent =
+        (st.count === null || st.count === undefined) ? '—' : st.count;
+      var dot = document.getElementById('usageDot');
+      if (dot) dot.className = 'udot' + (b.err ? ' off' : '');
+      var apiTxt = document.getElementById('apiTxt');
+      if (apiTxt) apiTxt.textContent = b.err ? 'API 断开' : 'API 在线';
+    }).catch(function(){
+      // 单次请求失败不等于离线（可能只是那一次超时）；已有值就保留，
+      // 没有值才显示「重试中」，下个 30 秒周期会自愈。
+      var el = document.getElementById('uBalance');
+      if (el && (el.textContent === '—' || el.textContent === '查询中…'))
+        el.textContent = '重试中';
+      var d2 = document.getElementById('usageDot');
+      if (d2) d2.className = 'udot off';
+      var a2 = document.getElementById('apiTxt');
+      if (a2) a2.textContent = 'API 断开';
+    });
+}
+(function(){
+  var rf = document.getElementById('uRefresh');
+  if (rf) rf.addEventListener('click', function(){ refreshUsage(true); });
+})();
+
+/* ---------- 左下角系统监控（2 秒刷新） ---------- */
+function setBar(id, pct, mode){
+  var e = document.getElementById(id); if(!e) return;
+  pct = Math.max(0, Math.min(100, Number(pct) || 0));
+  e.style.width = pct + '%';
+  if (mode === 'battery') {
+    // 电量：30% 以上绿，30% 以下才红（低电量告警）
+    e.className = pct < 30 ? 'hot' : '';
+  } else {
+    e.className = pct >= 85 ? 'hot' : (pct >= 65 ? 'warn' : '');
+  }
+}
+function refreshMonitor(){
+  // 快路径：直调 Java 读 /proc，绕过 HTTP→Python
+  if (window.Android && typeof Android.getMonitor === 'function') {
+    try {
+      var j = JSON.parse(Android.getMonitor());
+      _renderMonitor(j);
+      return;
+    } catch(e) {}
+  }
+  // 慢路径：HTTP
+  return fetch(API + '/api/monitor', {cache:'no-store'})
+    .then(function(r){ return r.json(); })
+    .then(function(j){ _renderMonitor(j); });
+}
+function _renderMonitor(j){
+  var d = j.disk, m = j.ram, c = j.cpu, b = j.battery, t = j.temp;
+      if (d) {
+        document.getElementById('monDisk').textContent = d.used+'/'+d.total+'G '+d.pct+'%';
+        setBar('monDiskBar', d.pct);
+      }
+      if (m) {
+        document.getElementById('monRam').textContent = m.used+'/'+m.total+'M '+m.pct+'%';
+        setBar('monRamBar', m.pct);
+      }
+      if (c !== null && c !== undefined) {
+        document.getElementById('monCpu').textContent = c+'%';
+        setBar('monCpuBar', c);
+      }
+      // 延迟 = 最近一次调取大模型 API 的耗时；没调用过显示「—」
+      var lat = j.latency;
+      document.getElementById('monLat').textContent =
+        (lat === null || lat === undefined) ? '—' : lat+'ms';
+      if (t !== null && t !== undefined)
+        document.getElementById('monTemp').textContent = t+'°C';
+      // 右上角电池：填充宽度 + 内部数字，<30% 变红
+      if (b !== null && b !== undefined) {
+        var fill = document.getElementById('batFill');
+        var icon = document.getElementById('batIcon');
+        fill.setAttribute('width', Math.max(0.6, 28 * b / 100));
+        document.getElementById('batTxt').textContent = b + '%';
+        if (b < 30) icon.classList.add('low'); else icon.classList.remove('low');
+      }
+}
+setInterval(refreshMonitor, 2000);
+setTimeout(refreshMonitor, 500);
+
+/* ---------- 顶部下拉快捷设置 ---------- */
+(function(){
+  var qs = document.getElementById('qs');
+  var back = document.getElementById('qsback');
+  var handle = document.getElementById('qshandle');
+  function open(){ qs.classList.add('on'); back.classList.add('on'); syncVol(); }
+  // 真实音量同步：按键调过音量时配置文件不知道，必须问系统
+  function syncVol(){
+    // 快路径：直调 Java AudioManager，绕过 HTTP→Python→media volume --get
+    if (hasAndroid()) {
+      try {
+        var v = Android.getVolume();
+        if (v >= 0) { vol.value = v; document.getElementById('qsVolV').textContent = v; return; }
+      } catch(e) {}
+    }
+    // 慢路径：HTTP
+    fetch(API + '/api/volume', {cache:'no-store'}).then(function(r){ return r.json(); })
+      .then(function(d){
+        if (d.volume === null || d.volume === undefined) return;
+        vol.value = d.volume;
+        document.getElementById('qsVolV').textContent = d.volume;
+      }).catch(function(){});
+  }
+  function close(){ qs.classList.remove('on'); back.classList.remove('on'); }
+  handle.addEventListener('click', function(){ qs.classList.contains('on') ? close() : open(); });
+  back.addEventListener('click', close);
+  // 安卓习惯：从屏幕顶部下划打开菜单（抓手条太细不好点，手势兜底）
+  var tsy = null;
+  document.addEventListener('touchstart', function(e){
+    if (tsy !== null) return;
+    var t = e.touches[0];
+    if (t.clientY < 60) tsy = t.clientY;
+  }, {passive:true});
+  document.addEventListener('touchmove', function(e){
+    if (tsy === null) return;
+    if (e.touches[0].clientY - tsy > 25) { open(); tsy = null; }
+  }, {passive:true});
+  document.addEventListener('touchend', function(){ tsy = null; });
+  // 上划面板收起（也支持鼠标向下拖）
+  var sy = null;
+  qs.addEventListener('touchstart', function(e){ sy = e.touches[0].clientY; }, {passive:true});
+  qs.addEventListener('touchmove', function(e){
+    if (sy === null) return;
+    if (e.touches[0].clientY - sy < -40) { close(); sy = null; }
+  }, {passive:true});
+  qs.addEventListener('touchend', function(){ sy = null; });
+  // 滑块初值 + 联动保存
+  var bright = document.getElementById('qsBright');
+  var vol = document.getElementById('qsVol');
+  var bTimer = null, vTimer = null;
+  // 快路径：直调 Java 系统 API（@JavascriptInterface），绕过 HTTP→Python→subprocess
+  // 慢路径：防抖 HTTP 保存配置到磁盘（持久化，不阻塞操作）
+  function hasAndroid(){ return window.Android && typeof Android.setVolumeDirect === 'function'; }
+  function saveBright(){
+    clearTimeout(bTimer);
+    bTimer = setTimeout(function(){
+      api('/api/config/save', {ui:{brightness_adj:Number(bright.value)}});
+    }, 400);
+  }
+  function saveVol(){
+    clearTimeout(vTimer);
+    vTimer = setTimeout(function(){
+      api('/api/config/save', {scene:{volume_music:Number(vol.value)}});
+    }, 400);
+  }
+  bright.addEventListener('input', function(){
+    var v = Number(bright.value);
+    document.getElementById('qsBrightV').textContent = Math.round((v+1)/2*100)+'%';
+    // 快路径：直调 Java，亮度即时变
+    if (hasAndroid()) Android.setBrightnessDirect(v);
+    saveBright();
+  });
+  vol.addEventListener('input', function(){
+    var v = Number(vol.value);
+    document.getElementById('qsVolV').textContent = v;
+    // 快路径：直调 Java，音量即时变
+    if (hasAndroid()) Android.setVolumeDirect(v);
+    saveVol();
+  });
+  // 快路径：复用已缓存的 UI_CFG，避免重复 HTTP 读取
+  var c = UI_CFG;
+  if (c) {
+    var ba = (c.ui || {}).brightness_adj;
+    if (ba !== undefined && ba !== null && ba !== '') {
+      bright.value = ba;
+      document.getElementById('qsBrightV').textContent = Math.round((Number(ba)+1)/2*100)+'%';
+    }
+    var vm = (c.scene || {}).volume_music;
+    if (vm !== undefined && vm !== null && vm !== '') {
+      vol.value = vm;
+      document.getElementById('qsVolV').textContent = vm;
+    }
+  } else {
+    fetch(API + '/api/config', {cache:'no-store'}).then(function(r){ return r.json(); })
+      .then(function(c){
+        UI_CFG = c;
+        var ba = (c.ui || {}).brightness_adj;
+        if (ba !== undefined && ba !== null && ba !== '') {
+          bright.value = ba;
+          document.getElementById('qsBrightV').textContent = Math.round((Number(ba)+1)/2*100)+'%';
+        }
+        var vm = (c.scene || {}).volume_music;
+        if (vm !== undefined && vm !== null && vm !== '') {
+          vol.value = vm;
+          document.getElementById('qsVolV').textContent = vm;
+        }
+      }).catch(function(){});
+  }
+  document.getElementById('qsReboot').addEventListener('click', function(){
+    if (!confirm('确定重启设备？语音服务会中断几秒。')) return;
+    if (hasAndroid()) { Android.rebootDevice(); return; }
+    api('/api/system/reboot', {}).then(function(d){
+      if (!d.ok) alert('重启失败：' + (d.err || ''));
+    });
+  });
+  document.getElementById('qsShutdown').addEventListener('click', function(){
+    if (!confirm('确定关机？')) return;
+    if (hasAndroid()) { Android.shutdownDevice(); return; }
+    api('/api/system/shutdown', {}).then(function(d){
+      if (!d.ok) alert('关机失败：' + (d.err || ''));
+    });
+  });
+})();
+
+/* ---------- 顶栏行情/天气条 ----------
+   10 秒刷新一次；服务端对行情缓存 30s、天气 10min，所以不会打爆接口。
+   节点只建一次，后续只改文本 —— 这台 4×A35 上反复重建 DOM 会卡。 */
+var mktNodes = [];
+var mktTimer = null;
+function fmtPx(v){
+  if (v === null || v === undefined) return '—';
+  return (Math.round(v * 100) / 100).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+}
+function fmtPct(v){
+  if (v === null || v === undefined) return '';
+  return (v >= 0 ? '+' : '') + (Math.round(v * 100) / 100).toFixed(2) + '%';
+}
+function mktClass(v){ return v === null || v === undefined ? 'flat' : (v > 0 ? 'up' : (v < 0 ? 'down' : 'flat')); }
+function makeMktNode(isWeather){
+  var d = document.createElement('div');
+  d.className = 'mkt' + (isWeather ? ' weather' : '');
+  var n = document.createElement('span'); n.className = 'n';
+  var p = document.createElement('span'); p.className = 'p';
+  var c = document.createElement('span'); c.className = 'c';
+  d.appendChild(n); d.appendChild(p); d.appendChild(c);
+  return {el:d, n:n, p:p, c:c};
+}
+// 只显示这 4 个关键指标（顺序即颜色顺序 k0~k3）
+var MKT_KEEP = ['上证', '创业板', '纳指', '恒生', '沪金'];
+function renderMarket(d){
+  var bar = document.getElementById('marketBar');
+  if (!bar || !d) return;
+  // 按白名单挑，取不到就留空位显示「—」，不编造
+  var all = d.market || [], list = [];
+  for (var k = 0; k < MKT_KEEP.length; k++) {
+    var found = null;
+    for (var j = 0; j < all.length; j++) {
+      if (all[j].name === MKT_KEEP[k]) { found = all[j]; break; }
+    }
+    list.push(found || {name: MKT_KEEP[k], price: null, pct: null});
+  }
+  while (mktNodes.length < list.length) {
+    var nd = makeMktNode(false);
+    mktNodes.push(nd); bar.appendChild(nd.el);
+  }
+  for (var i = 0; i < list.length; i++) {
+    var it = list[i], nd = mktNodes[i];
+    nd.el.className = 'mkt k' + i;
+    nd.n.textContent = it.name;
+    nd.p.textContent = fmtPx(it.price);
+    nd.c.textContent = fmtPct(it.pct);
+    nd.c.className = 'c ' + mktClass(it.pct);
+  }
+  // 行情抓取时间：服务端成功跑完一次所有行情数据的时间戳（market_at），
+  // 不区分休市——只看数据是什么时候抓到的。取不到就隐藏。
+  var mt = document.getElementById('mktTime');
+  if (!mt) { mt = document.createElement('div'); mt.id = 'mktTime';
+    mt.className = 'mkt-time'; bar.appendChild(mt); }
+  if (d.market_at) {
+    var tm = new Date(d.market_at * 1000);
+    mt.textContent = ('0' + tm.getHours()).slice(-2) + ':'
+      + ('0' + tm.getMinutes()).slice(-2) + ':'
+      + ('0' + tm.getSeconds()).slice(-2);
+    mt.style.display = '';
+  } else {
+    mt.style.display = 'none';
+  }
+  var w = d.weather || {};
+  // 天气现象 → 色类
+  function wtClass(s){
+    s = s || '';
+    if (s.indexOf('雷') >= 0) return 'w-thunder';
+    if (s.indexOf('雪') >= 0) return 'w-snow';
+    if (s.indexOf('雨') >= 0) return 'w-rain';
+    if (s.indexOf('雾') >= 0) return 'w-fog';
+    if (s.indexOf('阴') >= 0) return 'w-overcast';
+    if (s.indexOf('多云') >= 0) return 'w-cloudy';
+    if (s.indexOf('晴') >= 0) return 'w-sunny';
+    return '';
+  }
+  // 未来五天预报：最左侧固定一个城市 chip（按 IP 定位），其余为星期
+  var days = w.days || [], bar = document.getElementById('weatherBar');
+  if (bar) {
+    var city = bar.querySelector('.wcity');
+    if (!city) { city = document.createElement('div'); city.className = 'wcity';
+      city.id = 'wCity'; bar.insertBefore(city, bar.firstChild); }
+    city.textContent = w.city || '—';
+    while (bar.children.length < days.length + 1) {
+      var d0 = document.createElement('div'); d0.className = 'wday';
+      var a = document.createElement('span'); a.className = 'wd';
+      var b = document.createElement('span'); b.className = 'wt';
+      var c = document.createElement('span'); c.className = 'wn';
+      d0.appendChild(a); d0.appendChild(b); d0.appendChild(c);
+      bar.appendChild(d0);
+    }
+    for (var k = 0; k < days.length; k++) {
+      var dd = days[k], el = bar.children[k + 1];   // +1 跳过城市 chip
+      el.className = 'wday' + (k === 0 ? ' today' : '');
+      el.children[0].textContent = dd.day;
+      el.children[1].textContent = dd.desc || '—';
+      el.children[1].className = 'wt ' + wtClass(dd.desc);
+      el.children[2].textContent = (dd.hi === null || dd.hi === undefined ? '—' : Math.round(dd.hi) + '°')
+        + '/' + (dd.lo === null || dd.lo === undefined ? '—' : Math.round(dd.lo) + '°');
+    }
+  }
+}
+function refreshMarket(){
+  return fetch(API + '/api/dashboard', {cache:'no-store'})
+    .then(function(r){ return r.json(); })
+    .then(function(d){ renderMarket(d); })
+    .catch(function(){ /* 取不到就保留上次的值，不显示假数据 */ });
+}
+
+(function boot(){
+  // 预载梁圣背景，避免切换时白闪
+  try { var pi = new Image(); pi.src = 'sage_bg.jpg'; } catch(e){}
+
+  /* 状态窗独立刷新，不挂在 health() 的成功链上。
+     实测：WebView 起得比服务网络栈快时，health() 首次会失败，
+     原来放在 .then 里的 refreshUsage 就永远不执行，余额一直显示「离线」。
+     这里启动即拉一次，并每 30 秒兜底重刷，某次失败下次自愈。 */
+  refreshUsage(false);
+  setInterval(function(){ refreshUsage(false); }, 60000);
+
+  updateVoiceLabel();
+
+  health().then(function(ok){
+    document.getElementById('bootTxt').textContent = ok ? '我准备好啦' : '语音服务未启动';
+    setTimeout(function(){
+      document.getElementById('splash').classList.add('hide');
+      if (chat.children.length === 0) {
+        addRow('ai', P[mode].hello);
+        speak(P[mode].hello);
+      }
+    }, ok ? 800 : 2200);
+    setTimeout(function(){ poll(); }, 1200);
+    setInterval(health, 30000);
+    // 用量横条已在 boot 最外层独立刷新（见上），这里有兜底但不重复首拉
+    // 顶栏行情：启动拉一次，之后每 30 秒（Python 后台每 5s 抓一次已缓存，UI 30s 读一次足够）
+    refreshMarket();
+    mktTimer = setInterval(refreshMarket, 30000);
+  });
+})();
+</script>
+</body>
+</html>

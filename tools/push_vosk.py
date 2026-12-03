@@ -2,7 +2,11 @@
 import subprocess, os, time
 
 adb = r"D:\workbuddy\2026-11-19-10-59-25\tools\platform-tools\adb.exe"
+<<<<<<< HEAD
 dev = "${SPEAKER_IP:-192.168.1.50}:5555"
+=======
+dev = "192.168.137.74:5555"
+>>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
 subprocess.run([adb, "connect", dev], capture_output=True)
 time.sleep(1)
 

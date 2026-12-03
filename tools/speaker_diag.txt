@@ -1,0 +1,79 @@
+﻿===== Speaker connect + diag  2026-11-20 09:57:35 =====
+Local IPs: 10.20.120.169, 192.168.137.1
+  OK  192.168.137.74  RTT=68ms
+  5555 OPEN
+  connected to 192.168.137.74:5555
+  DEVICE 192.168.137.74:5555	device
+  state=device  (authorized)
+
+--- model ---
+  aiv8167sm3_bsp
+
+--- brand ---
+  alps
+
+--- android version ---
+  8.1.0
+
+--- sdk ---
+  27
+
+--- abistlist ---
+  armeabi-v7a,armeabi
+
+--- uptime ---
+  2648.22 2341.88
+
+--- boot reason ---
+  0
+
+--- last boot reason ---
+  
+
+--- bootloader reason ---
+  wdt_by_pass_pwk
+
+--- wdt nodes ---
+  crw------- 1 root root  10, 130 2010-01-02 05:41 /dev/watchdog
+  crw------- 1 root root 249,   0 2010-01-02 05:41 /dev/watchdog0
+
+--- wdt interrupts ---
+   40:          0  MT_SYSIRQ 198 Edge      mtk-wdt
+
+--- pstore ---
+
+--- temperature ---
+
+--- root check ---
+  uid=2000(shell) gid=2000(shell) groups=2000(shell),1004(input),1007(log),1011(adb),1015(sdcard_rw),1028(sdcard_r),3001(net_bt_admin),3002(net_bt),3003(inet),3006(net_bw_stats),3009(readproc),3011(uhid) context=u:r:shell:s0
+
+--- adb tcp port ---
+  5555
+
+--- disk ---
+  Filesystem               Size  Used Avail Use% Mounted on
+  /sbin/.magisk/block/data 4.8G  1.5G  3.2G  33% /sbin/.magisk/modules
+
+--- mem ---
+  MemTotal:         997024 kB
+  MemFree:           71488 kB
+  MemAvailable:     492480 kB
+  Buffers:           11868 kB
+  Cached:           435232 kB
+  SwapCached:         7796 kB
+  Active:           357832 kB
+  Inactive:         309376 kB
+  Active(anon):      99760 kB
+  Inactive(anon):   125520 kB
+  Active(file):     258072 kB
+  Inactive(file):   183856 kB
+  Unevictable:        1936 kB
+  Mlocked:             256 kB
+  HighTotal:        497408 kB
+  HighFree:          25104 kB
+  LowTotal:         499616 kB
+  LowFree:           46384 kB
+  SwapTotal:        747764 kB
+  SwapFree:         652564 kB
+
+===== DONE  09:57:43 =====

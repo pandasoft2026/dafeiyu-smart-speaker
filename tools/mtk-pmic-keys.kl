@@ -1,0 +1,6 @@
+# Custom keylayout for mtk-pmic-keys (JD i8 Pro / SD-DP02)
+# Map the dedicated mic-mute key (scancode 248 / KEY_MICMUTE) to BACK
+# so it works as a physical return key. Power key stays untouched.
+
+key 116   POWER
+key 248   BACK

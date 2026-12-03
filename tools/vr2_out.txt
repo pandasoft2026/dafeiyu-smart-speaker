@@ -1,0 +1,182 @@
+########## 1. libvoicerecognition 完整依赖与符号 ##########
+-rw-r--r-- 1 root root 174K 2024-01-15 20:22 /system/lib/libvoicerecognition.so
+-rw-r--r-- 1 root root  29K 2024-01-15 20:22 /system/lib/libvoicerecognition_jni.so
+--- NEEDED ---
+--- 全部导出符号 ---
+_ZN11AudioStream15getMaxAmplitudeEv
+_ZN11AudioStream4stopEv
+_ZN11AudioStream5startEv
+_ZN11AudioStream7latencyEv
+_ZN11AudioStream7readPCMEPsS0_S0_j
+_ZN11AudioStreamC1E14audio_source_tjj
+_ZN19VoiceCmdRecognition11setListenerERKN7android2spI27VoiceCmdRecognitionListenerEE
+_ZN19VoiceCmdRecognition12setCommandIdEi
+_ZN19VoiceCmdRecognition12setInputModeEi
+_ZN19VoiceCmdRecognition12writeWavFileEPKsx
+_ZN19VoiceCmdRecognition14recordLockWaitEi
+_ZN19VoiceCmdRecognition15setVoiceUBMFileEPKc
+_ZN19VoiceCmdRecognition16recordLockSignalEv
+_ZN19VoiceCmdRecognition16startAudioStreamEv
+_ZN19VoiceCmdRecognition16stopCaptureVoiceEj
+_ZN19VoiceCmdRecognition17getVoiceIntensityEPi
+_ZN19VoiceCmdRecognition17startCaptureVoiceEj
+_ZN19VoiceCmdRecognition18setVoiceWakeupModeEi
+_ZN19VoiceCmdRecognition18startVoiceTrainingEv
+_ZN19VoiceCmdRecognition19setVoiceFeatureFileEixx
+_ZN19VoiceCmdRecognition19setVoicePatternFileEPKc
+_ZN19VoiceCmdRecognition19setVoicePatternFileEixx
+_ZN19VoiceCmdRecognition20setVoicePasswordFileEixx
+_ZN19VoiceCmdRecognition20setVoiceTrainingModeEi
+_ZN19VoiceCmdRecognition20voiceRecognitionInitEjP29__VoiceUnlockCustomParameters
+_ZN19VoiceCmdRecognition21continueVoiceTrainingEv
+_ZN19VoiceCmdRecognition22setVoiceWakeupInfoPathEPKc
+_ZN19VoiceCmdRecognition23voiceRecognitionReleaseEj
+_ZN19VoiceCmdRecognition6notifyEiiiPPc
+_ZN19VoiceCmdRecognition9initCheckEv
+_ZN19VoiceCmdRecognitionC1E14audio_source_tjj
+_ZN19VoiceCmdRecognitionC2E14audio_source_tjj
+_ZN19VoiceCmdRecognitionD0Ev
+_ZN19VoiceCmdRecognitionD1Ev
+_ZN19VoiceCmdRecognitionD2Ev
+_ZN7android11AudioSystem13getParametersEiRKNS_7String8E
+_ZN7android13Base64_DecodeEPKcPhj
+_ZN7android13Base64_EncodeEPKhPcj
+_ZN7android14sp_report_raceEv
+_ZN7android17Base64_OutputSizeEbj
+_ZN7android2spI11AudioStreamEaSEPS1_
+_ZN7android2spI27VoiceCmdRecognitionListenerEaSERKS2_
+_ZN7android7RefBase10onFirstRefEv
+_ZN7android7RefBase13onLastWeakRefEPKv
+_ZN7android7RefBase15onLastStrongRefEPKv
+_ZN7android7RefBase20onIncStrongAttemptedEjPKv
+_ZN7android7RefBaseC2Ev
+_ZN7android7RefBaseD2Ev
+_ZN7android7String812appendFormatEPKcz
+_ZN7android7String85setToERKS0_
+_ZN7android7String86appendERKS0_
+_ZN7android7String8C1EPKc
+_ZN7android7String8C1EPKcj
+_ZN7android7String8C1ERKS0_
+_ZN7android7String8C1Ev
+_ZN7android7String8D1Ev
+_ZNK7android7RefBase9decStrongEPKv
+_ZNK7android7RefBase9incStrongEPKv
+_ZNK7android7String86lengthEv
+_ZN11AudioStream10stopDLPathEv
+
+########## 2. 哪些APK引用了libvoicerecognition ##########
+
+########## 3. jni 库里的类名 ##########
+libvoicerecognition_jni.so
+_Z24VoiceCmdJava_getFieldIdsP7_JNIEnvP7_jclassP18VoiceCmdJava_Fieldi
+_Z25VoiceCmdJava_getMethodIdsP7_JNIEnvP7_jclassP19VoiceCmdJava_Methodi
+_ZN19JNIVoiceCmdListener6notifyEiiiPPc
+_ZN19JNIVoiceCmdListenerC1EP7_JNIEnvP8_jobjectS3_
+_ZN19JNIVoiceCmdListenerC2EP7_JNIEnvP8_jobjectS3_
+_ZN19JNIVoiceCmdListenerD0Ev
+_ZN19JNIVoiceCmdListenerD1Ev
+_ZN19JNIVoiceCmdListenerD2Ev
+_ZN19VoiceCmdRecognition11setListenerERKN7android2spI27VoiceCmdRecognitionListenerEE
+_ZN19VoiceCmdRecognition12setCommandIdEi
+_ZN19VoiceCmdRecognition12setInputModeEi
+_ZN19VoiceCmdRecognition15setVoiceUBMFileEPKc
+_ZN19VoiceCmdRecognition16stopCaptureVoiceEj
+_ZN19VoiceCmdRecognition17getVoiceIntensityEPi
+_ZN19VoiceCmdRecognition17startCaptureVoiceEj
+_ZN19VoiceCmdRecognition18setVoiceWakeupModeEi
+_ZN19VoiceCmdRecognition18startVoiceTrainingEv
+_ZN19VoiceCmdRecognition19setVoiceFeatureFileEixx
+_ZN19VoiceCmdRecognition19setVoicePatternFileEPKc
+_ZN19VoiceCmdRecognition19setVoicePatternFileEixx
+_ZN19VoiceCmdRecognition20setVoicePasswordFileEixx
+_ZN19VoiceCmdRecognition20setVoiceTrainingModeEi
+_ZN19VoiceCmdRecognition21continueVoiceTrainingEv
+_ZN19VoiceCmdRecognition22setVoiceWakeupInfoPathEPKc
+_ZN19VoiceCmdRecognition6notifyEiiiPPc
+_ZN19VoiceCmdRecognitionC1E14audio_source_tjj
+_ZTC19JNIVoiceCmdListener0_27VoiceCmdRecognitionListener
+_ZTT19JNIVoiceCmdListener
+_ZTV19JNIVoiceCmdListener
+_ZTv0_n12_N19JNIVoiceCmdListenerD0Ev
+_ZTv0_n12_N19JNIVoiceCmdListenerD1Ev
+libvoicerecognition.so
+[JNIVOICECMD]NOTIFY: MSG %d, EXT1 %d, EXT2 %d
+register_android_voicecmd_VoiceRecognition
+ERROR: Voice recognition native registration failed
+voice_cmd_setup
+java/lang/RuntimeException
+voice_cmd_init
+(Ljava/lang/Object;IIILjava/lang/Object;)V
+
+########## 4. res.bin 详细 ##########
+total 388K
+-rw-r--r-- 1 root root 766K 2009-01-01 00:00 res.bin
+-rw-r--r-- 1 root root  176 2009-01-01 00:00 vtn_line4.ini
+-rw-r--r-- 1 root root  207 2009-01-01 00:00 vtn_voip_line4.ini
+/vendor/models/res.bin
+/data/media/0/sogou/voice/notify/resource/1b4325f78689f622fdca9ec87fc482d1/images/img_0.png
+/data/media/0/sogou/voice/notify/resource/94ee04359d9cf8fa76c18b9828eefa77/images/img_0.png
+/data/media/0/sogou/voice/notify/resource/d5ba399c671b4161f694edbbdaf0bf5c/images/img_0.png
+/data/media/0/sogou/voice/notify/resource/eb4b8860a2e26356366479508cac6d1c/images/img_0.png
+/data/media/0/XiaoJi/Roms/PS/SCPH1001.BIN
+/data/local/tmp/voicebot/vosk.whl
+/data/local/tmp/voicebot/model/am/final.mdl
+/data/local/tmp/voicebot/model/graph/HCLr.fst
+/data/local/tmp/voicebot/model/ivector/final.ie
+/data/local/tmp/voicebot/model/ivector/final.mat
+/data/local/tmp/voicebot/model/ivector/final.dubm
+/data/local/tmp/voicebot/libvosk.so
+/data/local/tmp/voicebot/assets/avatar.png
+/data/local/tmp/voicebot/assets/dafeiyu_char.png
+/data/local/tmp/voicebot/assets/wallpaper_800x1280.jpg
+/data/local/tmp/voicebot/index.html
+/data/data/com.sohu.inputmethod.sogou.tv/files/.dict/serdata/sgim_bigram_serdata.bin.600191113
+/data/data/com.sohu.inputmethod.sogou.tv/files/.dict/serdata/sgim_gd_old_sys_serdata.bin.600191113
+/data/data/com.sohu.inputmethod.sogou.tv/files/.dict/serdata/sgim_bh_serdata.bin.600191113
+/data/data/com.sohu.inputmethod.sogou.tv/files/.dict/sgim_aid.bin
+/data/data/com.sohu.inputmethod.sogou.tv/files/.dict/sgim_bh.bin
+/data/data/com.sohu.inputmethod.sogou.tv/files/.dict/sgim_cor.bin
+/data/data/com.sohu.inputmethod.sogou.tv/files/.dict/sgim_gd_abg.bin
+/data/data/com.sohu.inputmethod.sogou.tv/files/.dict/sgim_gd_asso_sc.bin
+/data/data/com.sohu.inputmethod.sogou.tv/files/.dict/sgim_gd_bigram.bin
+/data/data/com.sohu.inputmethod.sogou.tv/files/.dict/sgim_gd_bsa.bin
+/data/data/com.sohu.inputmethod.sogou.tv/files/.dict/sgim_gd_cagram.bin
+/data/data/com.sohu.inputmethod.sogou.tv/files/.dict/sgim_gd_em.bin
+/data/data/com.sohu.inputmethod.sogou.tv/files/.dict/sgim_gd_smile.bin
+
+########## 5. 声纹/唤醒相关的其它文件 ##########
+/data/media/0/sogou/voice/notify/config/notify_config.txt
+/data/local/tmp/voicebot/model/ivector/final.dubm
+/data/data/com.sohu.inputmethod.sogou.tv/files/.theme/sogou/layout/voice.ini
+/data/data/com.sohu.inputmethod.sogou.tv/files/.theme/sogou/port/voice.ini
+/data/data/com.sohu.inputmethod.sogou.tv/files/.theme/sogou/land/voice.ini
+/data/data/com.termux/files/usr/share/doc/pcre2/html/pcre2_pattern_convert.html
+/data/data/com.termux/files/usr/share/doc/pcre2/html/pcre2_pattern_info.html
+/data/data/com.termux/files/usr/share/doc/pcre2/html/pcre2_set_max_pattern_length.html
+/data/data/com.termux/files/usr/share/doc/pcre2/html/pcre2pattern.html
+/data/data/com.termux/files/usr/share/doc/pcre2/html/pcre2_match_data_create_from_pattern.html
+/data/data/com.termux/files/usr/share/doc/pcre2/html/pcre2_converted_pattern_free.html
+/data/data/com.termux/files/usr/share/doc/pcre2/html/pcre2_set_max_pattern_compiled_length.html
+/data/data/com.termux/files/usr/share/man/man3/pcre2_converted_pattern_free.3.gz
+/data/data/com.termux/files/usr/share/man/man3/pcre2_set_max_pattern_compiled_length.3.gz
+/data/data/com.termux/files/usr/share/man/man3/pcre2_pattern_convert.3.gz
+/data/data/com.termux/files/usr/share/man/man3/pcre2_pattern_info.3.gz
+/data/data/com.termux/files/usr/share/man/man3/pcre2pattern.3.gz
+/data/data/com.termux/files/usr/share/man/man3/pcre2_set_max_pattern_length.3.gz
+/data/data/com.termux/files/usr/share/man/man3/pattern.3menu.gz
+/data/data/com.termux/files/usr/share/man/man3/pcre2_match_data_create_from_pattern.3.gz
+/data/data/com.termux/files/usr/share/man/man7/apt-patterns.7.gz
+/data/data/com.termux/files/usr/include/apt-pkg/cachefilter-patterns.h
+/data/vbox/wakeup/default.bin
+/data/vbox/wakeup/param.bin
+/vendor/etc/r_submix_audio_policy_configuration.xml
+/vendor/lib/hw/audio.r_submix.default.so
+/vendor/lib/hw/audio.r_submix.mt8167.so
+/vendor/res/sound/testpattern1.wav
+/system/etc/r_submix_audio_policy_configuration.xml
+
+########## 6. JDHealth APK 是否含语音 ##########
+Asr8+
+-aSR
+
+########## DONE ##########

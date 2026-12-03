@@ -1,0 +1,5 @@
+1280 800 12
+p 1 0 part0
+p 1 14 part1
+p 1 0 part2
+p 0 0 part3

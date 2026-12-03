@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>梁圣 · 音色挑选</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;outline:none!important;}
+  html,body{width:100%;height:100%;overflow:hidden;}
+  body{
+    font-family:"Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    background:#03070C;
+    color:#E8F0F8;display:flex;align-items:center;justify-content:center;user-select:none;
+  }
+  #stage{
+    position:relative;width:1280px;height:800px;flex:0 0 auto;transform-origin:center center;
+    background:radial-gradient(1200px 700px at 20% 0%,#12283F 0%,#070E18 55%,#03070C 100%);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .wrap{width:1180px;}
+  .hd{display:flex;align-items:flex-end;gap:18px;margin-bottom:26px;}
+  .bar{width:6px;height:52px;border-radius:3px;background:linear-gradient(180deg,#E2C58C,#8A6A33);}
+  h1{font-size:42px;font-weight:900;letter-spacing:6px;}
+  .sub{font-size:17px;color:#8FA6BC;font-weight:700;margin-left:6px;padding-bottom:8px;}
+  .list{display:flex;flex-direction:column;gap:14px;}
+  .item{
+    display:flex;align-items:center;gap:22px;padding:18px 26px;border-radius:20px;
+    background:rgba(18,32,48,.72);border:1px solid rgba(140,180,220,.16);
+    box-shadow:0 12px 30px rgba(0,0,0,.32);transition:transform .12s,border-color .18s,background .18s;
+  }
+  .item:active{transform:scale(.985);}
+  .item.on{border-color:rgba(226,197,140,.85);background:rgba(38,50,64,.9);}
+  .key{
+    width:58px;height:58px;flex:0 0 58px;border-radius:16px;display:flex;align-items:center;justify-content:center;
+    font-size:26px;font-weight:900;color:#0B1622;background:linear-gradient(145deg,#E7CE94,#C09A52);
+  }
+  .meta{flex:1 1 auto;min-width:0;}
+  .name{font-size:26px;font-weight:900;letter-spacing:1px;}
+  .desc{font-size:16px;color:#8FA6BC;font-weight:700;margin-top:4px;}
+  .play{
+    width:56px;height:56px;flex:0 0 56px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    background:rgba(226,197,140,.14);border:1px solid rgba(226,197,140,.4);
+  }
+  .play svg{width:24px;height:24px;fill:#E2C58C;margin-left:3px;}
+  .item.on .play svg{fill:#0B1622;}
+  .item.on .play{background:#E2C58C;}
+  .ft{margin-top:24px;font-size:16px;color:#6E8599;font-weight:700;text-align:center;}
+</style>
+</head>
+<body>
+<div id="stage">
+<div class="wrap">
+  <div class="hd">
+    <div class="bar"></div>
+    <h1>梁圣 · 音色挑选</h1>
+    <div class="sub">点一下试听，记住你喜欢的那一版编号</div>
+  </div>
+  <div class="list" id="list"></div>
+  <div class="ft">同一句话：「梁圣已上线。有事直说，我时间不多。」　音量可用机身按键调</div>
+</div>
+</div>
+
+<script>
+function fit(){
+  var s = Math.min(window.innerWidth / 1280, window.innerHeight / 800);
+  document.getElementById('stage').style.transform = 'scale(' + s + ')';
+}
+window.addEventListener('resize', fit); fit();
+
+var DATA = [
+  ['A', '云希 · 压低版', '年轻，压低语调试出的沉稳感'],
+  ['B', '云希 · 轻压版', '年轻清亮，攻击性弱一些'],
+  ['C', '云扬 · 低沉版', '播音底子，冷峻克制'],
+  ['D', '云健 · 提亮版', '在原来那版基础上年轻化']
+];
+var cur = null, curEl = null;
+
+var list = document.getElementById('list');
+DATA.forEach(function(d){
+  var el = document.createElement('div');
+  el.className = 'item';
+  el.innerHTML = '<div class="key">' + d[0] + '</div>' +
+    '<div class="meta"><div class="name">' + d[1] + '</div><div class="desc">' + d[2] + '</div></div>' +
+    '<div class="play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>';
+  el.onclick = function(){ play(d[0], el); };
+  list.appendChild(el);
+});
+
+function play(k, el){
+  if (cur) { try { cur.pause(); } catch(e){} }
+  if (curEl) curEl.classList.remove('on');
+  if (curEl === el && cur) { cur = null; curEl = null; return; }
+  cur = new Audio('s/' + k + '.mp3');
+  curEl = el;
+  el.classList.add('on');
+  cur.onended = function(){ el.classList.remove('on'); cur = null; curEl = null; };
+  cur.play();
+}
+</script>
+</body>
+</html>

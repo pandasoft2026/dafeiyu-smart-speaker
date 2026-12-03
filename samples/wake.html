@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>语音指令测试</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;outline:none!important;}
+  html,body{width:100%;height:100%;overflow:hidden;}
+  body{
+    font-family:"Noto Sans CJK SC","Microsoft YaHei",sans-serif;background:#03070C;color:#E8F0F8;
+    display:flex;align-items:center;justify-content:center;user-select:none;
+  }
+  #stage{
+    position:relative;width:1280px;height:800px;flex:0 0 auto;transform-origin:center center;
+    background:radial-gradient(1200px 700px at 20% 0%,#12283F 0%,#070E18 55%,#03070C 100%);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;
+  }
+  h1{font-size:40px;font-weight:900;letter-spacing:6px;}
+  .tip{font-size:17px;color:#8FA6BC;font-weight:700;margin-top:-10px;}
+  .grid{display:grid;grid-template-columns:repeat(2,520px);gap:22px;margin-top:14px;}
+  .btn{
+    height:150px;border-radius:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+    background:rgba(18,32,48,.78);border:1px solid rgba(140,180,220,.18);
+    box-shadow:0 14px 34px rgba(0,0,0,.34);transition:transform .12s,border-color .18s,background .18s;
+  }
+  .btn:active{transform:scale(.975);border-color:rgba(226,197,140,.8);background:rgba(40,54,70,.9);}
+  .t{font-size:32px;font-weight:900;letter-spacing:2px;}
+  .d{font-size:16px;color:#8FA6BC;font-weight:700;}
+  .k{font-size:13px;color:#C09A52;font-weight:800;letter-spacing:3px;}
+</style>
+</head>
+<body>
+<div id="stage">
+  <h1>语音指令测试</h1>
+  <div class="tip">点一下按钮，音箱会用扬声器念出来，麦克风应当听到</div>
+  <div class="grid">
+    <div class="btn" data-k="V1"><div class="k">V1</div><div class="t">肥鱼肥鱼</div><div class="d">唤醒</div></div>
+    <div class="btn" data-k="V2"><div class="k">V2</div><div class="t">肥鱼肥鱼，今天天气怎么样</div><div class="d">唤醒 + 直接提问</div></div>
+    <div class="btn" data-k="V3"><div class="k">V3</div><div class="t">召唤梁圣</div><div class="d">切换到梁圣</div></div>
+    <div class="btn" data-k="V4"><div class="k">V4</div><div class="t">召唤大肥鱼</div><div class="d">切换回大肥鱼</div></div>
+  </div>
+</div>
+<script>
+function fit(){
+  var s = Math.min(window.innerWidth/1280, window.innerHeight/800);
+  document.getElementById('stage').style.transform = 'scale(' + s + ')';
+}
+window.addEventListener('resize', fit); fit();
+
+var cur = null;
+Array.prototype.forEach.call(document.querySelectorAll('.btn'), function(el){
+  el.onclick = function(){
+    if (cur) { try { cur.pause(); } catch(e){} }
+    cur = new Audio('s/' + el.getAttribute('data-k') + '.mp3');
+    cur.play();
+  };
+});
+</script>
+</body>
+</html>

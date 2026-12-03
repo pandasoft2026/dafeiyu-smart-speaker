@@ -67,7 +67,11 @@ _DSAGE = ("你是“梁圣”，一位隐世老祖级的大能，活了不知多
           "这是语音播报，用户听完就要走。禁止 Markdown、表情、列表、引号。")
 PROMPTS = {"fish": _cfg("prompts", "fish", _DFISH), "sage": _cfg("prompts", "sage", _DSAGE)}
 
+<<<<<<< HEAD
 STATE = {"mode": "fish", "busy": False, "wake": True}
+=======
+STATE = {"mode": "fish", "busy": False, "wake": True, "auto_off": True}
+>>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
 EVENTS = []
 # ---- 息屏 ----
 # 这台固件没有 SystemUI，系统的 screen_off_timeout 走到"做梦"这一步就没人接手，
@@ -87,6 +91,10 @@ LIVE_PEAK = {"max": 0, "at": 0.0}
 WAKE_GATE_FLOOR = [float(_cfg("asr", "gate_floor", 800))]
 
 FIX = [("肥腴", "肥鱼"), ("肥于", "肥鱼"), ("飞鱼", "肥鱼"), ("菲鱼", "肥鱼"),
+<<<<<<< HEAD
+=======
+       ("肥肥与", "大肥鱼"), ("肥肥鱼", "大肥鱼"), ("非非鱼", "大肥鱼"),
+>>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
        ("梁生", "梁圣"), ("良圣", "梁圣"), ("梁胜", "梁圣"), ("凉圣", "梁圣"),
        # 领域指令词同音纠错（2026-12-01）：Vosk 小模型对固定指令词常出同音错字。
        # 只纠本系统支持的指令词，且用「词组」而非单字，避免改坏自由文本。
@@ -553,6 +561,11 @@ def idle_watch():
     while True:
         time.sleep(5)
         try:
+<<<<<<< HEAD
+=======
+            if not STATE.get("auto_off", True):
+                continue
+>>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
             idle = time.time() - _last_act
             if idle < IDLE_OFF:
                 continue
@@ -902,6 +915,286 @@ def asr_decode(pcm):
     return fix_text(txt), time.time() - t0, conf
 
 
+<<<<<<< HEAD
+=======
+# ---------------- 流式 ASR（边录边解码） ----------------
+#
+# v0.86 新增：录音循环中边录边送 PCM 到 Java sherpa 流式端点，
+# 实时拿 partial 结果推给前端，说完即出 final。
+# 对比旧 asr_decode：录完整段→一次性发送→等 1.2s 解码，
+# 流式版本每 100ms 出一个 partial，体感延迟从秒级降到百毫秒级。
+
+import socket as _socket
+
+def stream_asr_connect():
+    """连接 Java sherpa 流式端点，返回 socket 或 None。
+    请求体不用 chunked encoding：直接发原始 PCM，Connection: close 让 Java 读到 EOF。"""
+    try:
+        s = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)
+        s.settimeout(5)
+        s.connect(("127.0.0.1", 8898))
+        req = ("POST /asr/stream HTTP/1.1\r\n"
+               "Host: 127.0.0.1\r\n"
+               "Content-Type: application/octet-stream\r\n"
+               "Connection: close\r\n\r\n").encode()
+        s.sendall(req)
+        # 读完响应头
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            data = s.recv(4096)
+            if not data:
+                s.close()
+                return None
+            buf += data
+        return s
+    except Exception as e:
+        log("stream_asr_connect 失败: %s" % type(e).__name__)
+        return None
+
+
+def stream_asr_send_chunk(sock, pcm_bytes):
+    """发一块原始 PCM 到 Java，读一个 chunked 响应块，返回 (partial, done)"""
+    try:
+        sock.sendall(pcm_bytes)
+        # 读响应 chunk（非阻塞，短超时）
+        sock.settimeout(0.15)
+        resp = b""
+        try:
+            while b"\r\n" not in resp:
+                data = sock.recv(4096)
+                if not data:
+                    return None, True
+                resp += data
+        except _socket.timeout:
+            return None, False  # 还没到 partial，继续发
+        # 解析 chunk 大小
+        line, rest = resp.split(b"\r\n", 1)
+        chunk_size = int(line, 16)
+        # 读 chunk 数据
+        while len(rest) < chunk_size + 2:
+            data = sock.recv(4096)
+            if not data:
+                return None, True
+            rest += data
+        chunk_data = rest[:chunk_size]
+        # 解析 JSON
+        try:
+            d = json.loads(chunk_data.decode())
+            if "partial" in d:
+                return d["partial"], False
+            if "final" in d:
+                return d["final"], True
+        except Exception:
+            pass
+        return None, False
+    except Exception:
+        return None, True
+
+
+def stream_asr_close(sock):
+    """关闭写端让 Java 读到 EOF，读 final 结果。
+    shutdown 失败也不中断，继续读 final（adb forward 下 shutdown 会关整个连接）。"""
+    try:
+        try:
+            sock.shutdown(_socket.SHUT_WR)
+        except Exception:
+            pass  # shutdown 失败，继续读 final
+        # 读剩余 chunked 数据直到连接关闭或超时
+        final = ""
+        sock.settimeout(5)
+        buf = b""
+        while True:
+            try:
+                data = sock.recv(4096)
+                if not data:
+                    break
+                buf += data
+                # 解析 chunked 响应
+                while b"\r\n" in buf:
+                    line, buf = buf.split(b"\r\n", 1)
+                    try:
+                        chunk_size = int(line, 16)
+                    except ValueError:
+                        continue
+                    if chunk_size == 0:
+                        return final
+                    while len(buf) < chunk_size + 2:
+                        data = sock.recv(4096)
+                        if not data:
+                            return final
+                        buf += data
+                    chunk_data = buf[:chunk_size]
+                    buf = buf[chunk_size + 2:]
+                    try:
+                        d = json.loads(chunk_data.decode())
+                        if "final" in d:
+                            final = d["final"]
+                    except Exception:
+                        pass
+            except _socket.timeout:
+                break
+        return final
+    except Exception as e:
+        log("stream_asr_close 失败: %s" % type(e).__name__)
+        return ""
+    finally:
+        try:
+            sock.close()
+        except Exception:
+            pass
+
+
+def record_and_stream_asr(max_sec=6.0, min_sec=1.0, silence=SILENCE_DEFAULT,
+                          thresh=700, min_after_voice=None, on_partial=None):
+    """录音 + 流式 ASR 一体：边录边解码，partial 实时回调，返回 (final_text, pcm, nch)"""
+    if os.path.exists(REC):
+        try:
+            os.remove(REC)
+        except OSError:
+            pass
+    proc = subprocess.Popen(["/vendor/bin/tinycap", REC, "-D", "0", "-d", "2", "-c", "4",
+                             "-r", str(SR), "-b", "16", "-T", str(int(max_sec) + 1)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # 连接流式 ASR
+    sock = stream_asr_connect()
+    t0 = time.time()
+    seen = 0
+    started = False
+    voice_t0 = None
+    last_voice = t0
+    first_seen = False
+    pcm_all = array.array("h")
+    final_text = ""
+
+    while time.time() - t0 < max_sec:
+        time.sleep(0.12)
+        if not first_seen:
+            if proc.poll() is not None:
+                log("record+stream: tinycap 退出 rc=%s" % proc.returncode)
+                if sock:
+                    stream_asr_close(sock)
+                return None, 0, 4
+            if time.time() - t0 > 0.9 and not os.path.exists(REC):
+                log("record+stream: 0.9s 内没生成文件")
+                break
+        try:
+            sz = os.path.getsize(REC)
+        except OSError:
+            continue
+        first_seen = True
+        if sz - seen < 8192:
+            continue
+        try:
+            with open(REC, "rb") as f:
+                f.seek(seen)
+                chunk = f.read(sz - seen)
+        except OSError:
+            continue
+        seen = sz
+        arr = array.array("h")
+        arr.frombytes(chunk[:len(chunk) // 2 * 2])
+        pcm_all.extend(arr)
+        pk = max((abs(v) for v in arr), default=0)
+        now = time.time()
+
+        # 流式送 ASR（每 8192 字节 ≈ 256ms 送一次）
+        if sock and len(arr) > 0:
+            partial, done = stream_asr_send_chunk(sock, chunk[:len(chunk) // 2 * 2])
+            if partial and on_partial:
+                on_partial(partial)
+            if done:
+                sock = None  # Java 端已关闭
+
+        if pk > thresh:
+            if not started:
+                voice_t0 = now
+            started = True
+            last_voice = now
+        elif started:
+            quiet_enough = (now - last_voice) > silence
+            if min_after_voice is None:
+                long_enough = (now - t0) > min_sec
+            else:
+                long_enough = ((now - voice_t0) > min_after_voice
+                               or (now - t0) > min_sec)
+            if quiet_enough and long_enough:
+                break
+
+    try:
+        proc.kill()
+        proc.wait(timeout=2)
+    except Exception:
+        pass
+    time.sleep(0.10)
+
+    # 收尾：拿 final 结果
+    if sock:
+        final_text = stream_asr_close(sock)
+        final_text = fix_text(final_text)
+        log("stream_asr final: '%s'" % final_text)
+    else:
+        # Java 端已关闭或连接失败，用结果或降级
+        if not final_text and len(pcm_all) > 0:
+            raw = pcm_all.tobytes()
+            final_text, dt, conf = asr_decode(pcm_all)
+            final_text = (final_text or "").strip()
+
+    if len(pcm_all) == 0:
+        return None, 0, 4
+    return final_text, pcm_all, 4
+
+
+# ---------------- Paraformer 二次解码 + 标点 ----------------
+#
+# v0.87：流式 Zipformer CTC 快但精度有限，Paraformer 离线模型更准。
+# 流程：流式出 final → 用 PCM 调 Paraformer 重解 → 取更准的结果 → 标点模型加标点
+
+def paraformer_decode(pcm_bytes):
+    """用 Paraformer 离线模型重新识别 PCM，返回更准的文本"""
+    try:
+        import urllib.request
+        req = urllib.request.Request("http://127.0.0.1:8898/asr/paraformer",
+                                     data=pcm_bytes,
+                                     headers={"Content-Type": "application/octet-stream"})
+        resp = urllib.request.urlopen(req, timeout=30)
+        d = json.loads(resp.read().decode())
+        txt = d.get("text", "")
+        if txt:
+            log("paraformer: '%s'" % txt)
+            return txt
+    except Exception as e:
+        log("paraformer 不可用(%s)" % type(e).__name__)
+    return ""
+
+
+def add_punctuation(text):
+    """标点恢复：设备内存不够跑 ONNX 标点模型，用规则-based 简单加标点"""
+    import re
+    # 简单规则：句末加句号，逗号分隔常见停顿
+    # 先把已有的标点去掉
+    text = re.sub(r'[，。！？；：、""''（）]', '', text)
+    # 按字数和语气词断句
+    result = []
+    for i, ch in enumerate(text):
+        result.append(ch)
+        # 语气词后加逗号
+        if ch in '呢吗啊呀哦嘛吧啦呢哈哦嗯':
+            result.append('，')
+        # 句末词后加句号
+        if ch in '。！？':
+            result.append(ch)
+            continue
+        # 每 15-20 字加句号（粗略断句）
+        if (i + 1) % 18 == 0 and i + 1 < len(text):
+            result.append('。')
+    # 末尾加句号
+    s = ''.join(result)
+    if s and s[-1] not in '。！？':
+        s += '。'
+    return s
+
+
+>>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
 def asr_text(rec, mono):
     """唤醒路径用：优先 sherpa，降级 Vosk"""
     raw = mono.tobytes() if hasattr(mono, "tobytes") else bytes(mono)
@@ -2076,14 +2369,22 @@ def answer_question(q, notify=True):
 
 def do_turn(notify=True, max_sec=6.0, min_sec=1.0,
             silence=SILENCE_DEFAULT, from_wake=False, min_after_voice=None):
+<<<<<<< HEAD
     """录音 -> 离线识别 -> DeepSeek，一个函数走完
 
     唤醒后这条路径要放宽 min_sec/silence：人喊完唤醒词通常会顿一下，
     按 0.62 秒判停会把停顿当成说完，只录到唤醒词本身。
+=======
+    """录音 -> 流式识别 -> DeepSeek，一个函数走完
+
+    v0.86：改用 record_and_stream_asr()，边录边解码，partial 实时推前端。
+    唤醒后这条路径要放宽 min_sec/silence：人喊完唤醒词通常会顿一下。
+>>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
     """
     STATE["busy"] = True
     touch_activity()
     rec_t0 = time.time()
+<<<<<<< HEAD
     try:
         with _lock:
             raw, nch = record(max_sec, min_sec=min_sec, silence=silence,
@@ -2091,10 +2392,27 @@ def do_turn(notify=True, max_sec=6.0, min_sec=1.0,
         rec_dt = time.time() - rec_t0
         if raw is None:
             log("turn: record failed")
+=======
+
+    def _on_partial(text):
+        """流式 partial：实时推给前端显示"""
+        if notify:
+            push_event({"type": "asr_partial", "text": text})
+
+    try:
+        with _lock:
+            txt, pcm, nch = record_and_stream_asr(
+                max_sec, min_sec=min_sec, silence=silence,
+                min_after_voice=min_after_voice, on_partial=_on_partial)
+        rec_dt = time.time() - rec_t0
+        if txt is None and (pcm is None or len(pcm) == 0):
+            log("turn: record+stream failed")
+>>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
             ev = {"type": "turn", "q": "", "answer": "", "err": "record failed"}
             if notify:
                 push_event(ev)
             return ev
+<<<<<<< HEAD
         pcm, peak = finish(raw, nch)
         log("turn 录音 %.2fs silence=%.2f peak=%d"
             % (rec_dt, silence, peak))
@@ -2112,6 +2430,38 @@ def do_turn(notify=True, max_sec=6.0, min_sec=1.0,
             log("turn peak=%d conf=%.2f -> %r (%.2fs)" % (peak, conf, txt, dt))
         else:
             log("turn: 没听到人声 peak=%d" % peak)
+=======
+        # 诊断：录音落盘
+        if pcm and len(pcm) > 0:
+            peak = max((abs(v) for v in pcm), default=0)
+            try:
+                with open(os.path.join(BASE, "turn_last.wav"), "wb") as _f:
+                    _f.write(_wav_hdr(len(pcm) * 2, 1))
+                    _f.write(pcm.tobytes())
+            except OSError:
+                pass
+            log("turn 录音+流式 %.2fs silence=%.2f peak=%d -> %r"
+                % (rec_dt, silence, peak, txt))
+        else:
+            log("turn: 没拿到音频")
+            txt = ""
+
+        txt = (txt or "").strip()
+
+        # Paraformer 二次解码：流式 CTC 快但精度有限，用完整 PCM 重解一遍
+        if pcm and len(pcm) > 0 and len(txt) >= 2:
+            try:
+                pf_txt = paraformer_decode(pcm.tobytes() if hasattr(pcm, "tobytes") else bytes(pcm))
+                if pf_txt and len(pf_txt) >= len(txt):
+                    txt = pf_txt.strip()
+                    log("turn Paraformer 采纳: %r" % txt)
+            except Exception:
+                log("turn Paraformer 失败", traceback.format_exc()[-160:])
+
+        # 标点恢复
+        if len(txt) >= 4:
+            txt = add_punctuation(txt)
+>>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
 
         # 唤醒后没说话（或者只憋出一个字）：很可能是先把问题说了、没反应才补喊
         # 名字，把唤醒前 8 秒的音频也解一遍，捡回来当问题。
@@ -2398,6 +2748,10 @@ class H(BaseHTTPRequestHandler):
         self._send({"err": "not found"}, 404)
 
     def do_POST(self):
+<<<<<<< HEAD
+=======
+        global IDLE_OFF
+>>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
         try:
             n = int(self.headers.get("Content-Length") or 0)
             try:
@@ -2481,9 +2835,42 @@ class H(BaseHTTPRequestHandler):
                 touch_activity()
                 return self._send({"ok": True})
 
+<<<<<<< HEAD
             if p.startswith("/api/idle"):
                 # 自测用：把息屏阈值临时改小（秒），传 0 恢复 10 分钟
                 global IDLE_OFF
+=======
+            if p.startswith("/api/screen"):
+                # 下拉菜单按钮：手动熄屏/亮屏 + 开关自动息屏
+                act = body.get("action", "")
+                if act == "off":
+                    subprocess.Popen(["/system/bin/sh", "-c", "input keyevent 26"],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 env=android_env())
+                    log("screen: 手动熄屏")
+                    return self._send({"ok": True, "screen_on": False})
+                if act == "on":
+                    subprocess.Popen(["/system/bin/sh", "-c",
+                                   "input keyevent 224; sleep 0.4; am start -n com.dafeiyu.home/.MainActivity"],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   env=android_env())
+                    log("screen: 手动亮屏")
+                    return self._send({"ok": True, "screen_on": True})
+                if act == "auto_off":
+                    STATE["auto_off"] = bool(body.get("enabled", True))
+                    # 支持自定义息屏时长（秒），0=永不
+                    sec = body.get("idle_sec")
+                    if sec is not None:
+                        IDLE_OFF = float(sec) if float(sec) > 0 else 999999.0
+                    log("screen: 自动息屏 %s, idle=%ss" % (
+                        "开" if STATE["auto_off"] else "关", IDLE_OFF))
+                    return self._send({"ok": True, "auto_off": STATE["auto_off"],
+                                     "idle_off": IDLE_OFF})
+                return self._send({"err": "unknown action"})
+
+            if p.startswith("/api/idle"):
+                # 自测用：把息屏阈值临时改小（秒），传 0 恢复 10 分钟
+>>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
                 v = float(body.get("sec", 0))
                 IDLE_OFF = v if v > 0 else 600.0
                 touch_activity()
@@ -2620,6 +3007,10 @@ class H(BaseHTTPRequestHandler):
             if p.startswith("/api/listen"):
                 max_sec = float(body.get("seconds", 6))
                 STATE["busy"] = True
+<<<<<<< HEAD
+=======
+                STATE["wake"] = False  # 暂停唤醒循环，避免抢麦克风
+>>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
                 try:
                     with _lock:
                         raw, nch = record(max_sec)

@@ -1,0 +1,961 @@
+<!doctype html>
+<html class="no-js">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,Chrome=1">
+    <title>当贝市场客户端下载_电视和电脑、手机、PAD多屏互动软件</title>
+    <link rel="icon"  href="./i/favicon.png">
+    <meta name="renderer" content="webkit">
+    <meta http-equiv="Cache-Control" content="no-siteapp"/>
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="当贝市场"/>
+
+    <meta name="msapplication-TileColor" content="#0e90d2">
+
+    <style type="text/css">
+    *{margin:0 auto;}
+@-webkit-keyframes passing-through {
+  0% {
+    opacity: 0;
+    -webkit-transform: translateY(40px);
+    -moz-transform: translateY(40px);
+    -ms-transform: translateY(40px);
+    -o-transform: translateY(40px);
+    transform: translateY(40px); }
+  30%, 70% {
+    opacity: 1;
+    -webkit-transform: translateY(0px);
+    -moz-transform: translateY(0px);
+    -ms-transform: translateY(0px);
+    -o-transform: translateY(0px);
+    transform: translateY(0px); }
+  100% {
+    opacity: 0;
+    -webkit-transform: translateY(-40px);
+    -moz-transform: translateY(-40px);
+    -ms-transform: translateY(-40px);
+    -o-transform: translateY(-40px);
+    transform: translateY(-40px); } }
+@-moz-keyframes passing-through {
+  0% {
+    opacity: 0;
+    -webkit-transform: translateY(40px);
+    -moz-transform: translateY(40px);
+    -ms-transform: translateY(40px);
+    -o-transform: translateY(40px);
+    transform: translateY(40px); }
+  30%, 70% {
+    opacity: 1;
+    -webkit-transform: translateY(0px);
+    -moz-transform: translateY(0px);
+    -ms-transform: translateY(0px);
+    -o-transform: translateY(0px);
+    transform: translateY(0px); }
+  100% {
+    opacity: 0;
+    -webkit-transform: translateY(-40px);
+    -moz-transform: translateY(-40px);
+    -ms-transform: translateY(-40px);
+    -o-transform: translateY(-40px);
+    transform: translateY(-40px); } }
+@keyframes passing-through {
+  0% {
+    opacity: 0;
+    -webkit-transform: translateY(40px);
+    -moz-transform: translateY(40px);
+    -ms-transform: translateY(40px);
+    -o-transform: translateY(40px);
+    transform: translateY(40px); }
+  30%, 70% {
+    opacity: 1;
+    -webkit-transform: translateY(0px);
+    -moz-transform: translateY(0px);
+    -ms-transform: translateY(0px);
+    -o-transform: translateY(0px);
+    transform: translateY(0px); }
+  100% {
+    opacity: 0;
+    -webkit-transform: translateY(-40px);
+    -moz-transform: translateY(-40px);
+    -ms-transform: translateY(-40px);
+    -o-transform: translateY(-40px);
+    transform: translateY(-40px); } }
+@-webkit-keyframes slide-in {
+  0% {
+    opacity: 0;
+    -webkit-transform: translateY(40px);
+    -moz-transform: translateY(40px);
+    -ms-transform: translateY(40px);
+    -o-transform: translateY(40px);
+    transform: translateY(40px); }
+  30% {
+    opacity: 1;
+    -webkit-transform: translateY(0px);
+    -moz-transform: translateY(0px);
+    -ms-transform: translateY(0px);
+    -o-transform: translateY(0px);
+    transform: translateY(0px); } }
+@-moz-keyframes slide-in {
+  0% {
+    opacity: 0;
+    -webkit-transform: translateY(40px);
+    -moz-transform: translateY(40px);
+    -ms-transform: translateY(40px);
+    -o-transform: translateY(40px);
+    transform: translateY(40px); }
+  30% {
+    opacity: 1;
+    -webkit-transform: translateY(0px);
+    -moz-transform: translateY(0px);
+    -ms-transform: translateY(0px);
+    -o-transform: translateY(0px);
+    transform: translateY(0px); } }
+@keyframes slide-in {
+  0% {
+    opacity: 0;
+    -webkit-transform: translateY(40px);
+    -moz-transform: translateY(40px);
+    -ms-transform: translateY(40px);
+    -o-transform: translateY(40px);
+    transform: translateY(40px); }
+  30% {
+    opacity: 1;
+    -webkit-transform: translateY(0px);
+    -moz-transform: translateY(0px);
+    -ms-transform: translateY(0px);
+    -o-transform: translateY(0px);
+    transform: translateY(0px); } }
+@-webkit-keyframes pulse {
+  0% {
+    -webkit-transform: scale(1);
+    -moz-transform: scale(1);
+    -ms-transform: scale(1);
+    -o-transform: scale(1);
+    transform: scale(1); }
+  10% {
+    -webkit-transform: scale(1.1);
+    -moz-transform: scale(1.1);
+    -ms-transform: scale(1.1);
+    -o-transform: scale(1.1);
+    transform: scale(1.1); }
+  20% {
+    -webkit-transform: scale(1);
+    -moz-transform: scale(1);
+    -ms-transform: scale(1);
+    -o-transform: scale(1);
+    transform: scale(1); } }
+@-moz-keyframes pulse {
+  0% {
+    -webkit-transform: scale(1);
+    -moz-transform: scale(1);
+    -ms-transform: scale(1);
+    -o-transform: scale(1);
+    transform: scale(1); }
+  10% {
+    -webkit-transform: scale(1.1);
+    -moz-transform: scale(1.1);
+    -ms-transform: scale(1.1);
+    -o-transform: scale(1.1);
+    transform: scale(1.1); }
+  20% {
+    -webkit-transform: scale(1);
+    -moz-transform: scale(1);
+    -ms-transform: scale(1);
+    -o-transform: scale(1);
+    transform: scale(1); } }
+@keyframes pulse {
+  0% {
+    -webkit-transform: scale(1);
+    -moz-transform: scale(1);
+    -ms-transform: scale(1);
+    -o-transform: scale(1);
+    transform: scale(1); }
+  10% {
+    -webkit-transform: scale(1.1);
+    -moz-transform: scale(1.1);
+    -ms-transform: scale(1.1);
+    -o-transform: scale(1.1);
+    transform: scale(1.1); }
+  20% {
+    -webkit-transform: scale(1);
+    -moz-transform: scale(1);
+    -ms-transform: scale(1);
+    -o-transform: scale(1);
+    transform: scale(1); } }
+.dropzone, .dropzone * {
+  box-sizing: border-box; }
+
+.dropzone {
+  min-height: 304px;
+  border: none;
+  background: white;
+  padding: 0;
+  background:#FFFFFF url(../images/icon_plus.png) no-repeat 50% 40%; }
+  .dropzone.dz-clickable {
+    cursor: pointer; }
+    .dropzone.dz-clickable * {
+      cursor: default; }
+    .dropzone.dz-clickable .dz-message, .dropzone.dz-clickable .dz-message * {
+      cursor: pointer; }
+  .dropzone.dz-started .dz-message {
+    display: none; }
+  .dropzone.dz-drag-hover {
+    border-style: solid; }
+    .dropzone.dz-drag-hover .dz-message {
+      opacity: 0.5; }
+  .dropzone .dz-message {
+    text-align: center;
+    margin: 2em 0; }
+  .dropzone .dz-preview {
+    position: relative;
+    display: inline-block;
+    vertical-align: top;
+    margin-right: 12px;
+    margin-bottom:28px; 
+    min-height: 100px; }
+    .dropzone .dz-preview:hover {
+      z-index: 1000; }
+      .dropzone .dz-preview:hover .dz-details {
+        opacity: 1; }
+    .dropzone .dz-preview.dz-file-preview .dz-image {
+      border-radius: 0px;
+      background: #999;
+      background: linear-gradient(to bottom, #eee, #ddd); 
+      border:1px solid #D8D8D8;
+      border-bottom: none;}
+    .dropzone .dz-preview.dz-file-preview .dz-details {
+      opacity: 1; }
+    .dropzone .dz-preview.dz-image-preview {
+      background: white; }
+      .dropzone .dz-preview.dz-image-preview .dz-details {
+        -webkit-transition: opacity 0.2s linear;
+        -moz-transition: opacity 0.2s linear;
+        -ms-transition: opacity 0.2s linear;
+        -o-transition: opacity 0.2s linear;
+        transition: opacity 0.2s linear; }
+    .dropzone .dz-preview .dz-remove {
+      font-size: 14px;
+      text-align: center;
+      display: block;
+      cursor: pointer;
+      border: none; }
+      .dropzone .dz-preview .dz-remove:hover {
+        text-decoration: underline; }
+    .dropzone .dz-preview:hover .dz-details {
+      opacity: 1; }
+    .dropzone .dz-preview .dz-details {
+      z-index: 20;
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      opacity: 1;
+      font-size: 13px;
+      min-width: 100%;
+      max-width: 100%;
+      /* padding: 2em 1em; */
+      text-align: center;
+      color: rgba(0, 0, 0, 0.9);
+      line-height: 1.5; 
+      border:1px solid #D8D8D8;
+      border-top: none;}
+      .dropzone .dz-preview .dz-details .dz-size {
+        margin-bottom: 0em;
+        font-size: 16px;
+        float: right; }
+      .dropzone .dz-preview .dz-details .dz-filename {
+        white-space: nowrap;
+        font-size: 16px; }
+        .dropzone .dz-preview .dz-details .dz-filename:hover span {
+          border: 1px solid rgba(200, 200, 200, 0.8);
+          background-color: rgba(255, 255, 255, 0.8); }
+        .dropzone .dz-preview .dz-details .dz-filename:not(:hover) {
+          overflow: hidden;
+          text-overflow: ellipsis; }
+          .dropzone .dz-preview .dz-details .dz-filename:not(:hover) span {
+            border: 1px solid transparent; }
+      .dropzone .dz-preview .dz-details .dz-filename span, .dropzone .dz-preview .dz-details .dz-size span {
+        background-color: rgba(255, 255, 255, 0.4);
+        padding: 0 0.4em;
+        border-radius: 3px; }
+    .dropzone .dz-preview:hover .dz-image img {
+      -webkit-transform: scale(1.05, 1.05);
+      -moz-transform: scale(1.05, 1.05);
+      -ms-transform: scale(1.05, 1.05);
+      -o-transform: scale(1.05, 1.05);
+      transform: scale(1.05, 1.05);
+      -webkit-filter: blur(8px);
+      filter: blur(8px); }
+    .dropzone .dz-preview .dz-image {
+      border-radius: 0px;
+      overflow: hidden;
+      width: 200px;
+      height: 110px;
+      position: relative;
+      display: block;
+      z-index: 10; 
+      margin-bottom: 10px;
+      border:1px solid #D8D8D8;
+      border-bottom: none;
+      }
+      .dropzone .dz-preview .dz-image img {
+        display: block;
+        width: 200px;
+        height: 110px; }
+    .dropzone .dz-preview.dz-success .dz-success-mark {
+      -webkit-animation: passing-through 3s cubic-bezier(0.77, 0, 0.175, 1);
+      -moz-animation: passing-through 3s cubic-bezier(0.77, 0, 0.175, 1);
+      -ms-animation: passing-through 3s cubic-bezier(0.77, 0, 0.175, 1);
+      -o-animation: passing-through 3s cubic-bezier(0.77, 0, 0.175, 1);
+      animation: passing-through 3s cubic-bezier(0.77, 0, 0.175, 1); }
+    .dropzone .dz-preview.dz-error .dz-error-mark {
+      opacity: 1;
+      -webkit-animation: slide-in 3s cubic-bezier(0.77, 0, 0.175, 1);
+      -moz-animation: slide-in 3s cubic-bezier(0.77, 0, 0.175, 1);
+      -ms-animation: slide-in 3s cubic-bezier(0.77, 0, 0.175, 1);
+      -o-animation: slide-in 3s cubic-bezier(0.77, 0, 0.175, 1);
+      animation: slide-in 3s cubic-bezier(0.77, 0, 0.175, 1); }
+    .dropzone .dz-preview .dz-success-mark, .dropzone .dz-preview .dz-error-mark {
+      pointer-events: none;
+      opacity: 0;
+      z-index: 500;
+      position: absolute;
+      display: block;
+      top: 50%;
+      left: 50%;
+      margin-left: -27px;
+      margin-top: -27px; }
+      .dropzone .dz-preview .dz-success-mark svg, .dropzone .dz-preview .dz-error-mark svg {
+        display: block;
+        width: 54px;
+        height: 54px; }
+    .dropzone .dz-preview.dz-processing .dz-progress {
+      opacity: 1;
+      -webkit-transition: all 0.2s linear;
+      -moz-transition: all 0.2s linear;
+      -ms-transition: all 0.2s linear;
+      -o-transition: all 0.2s linear;
+      transition: all 0.2s linear; }
+    .dropzone .dz-preview.dz-complete .dz-progress {
+      opacity: 0;
+      -webkit-transition: opacity 0.4s ease-in;
+      -moz-transition: opacity 0.4s ease-in;
+      -ms-transition: opacity 0.4s ease-in;
+      -o-transition: opacity 0.4s ease-in;
+      transition: opacity 0.4s ease-in; }
+    .dropzone .dz-preview:not(.dz-processing) .dz-progress {
+      -webkit-animation: pulse 6s ease infinite;
+      -moz-animation: pulse 6s ease infinite;
+      -ms-animation: pulse 6s ease infinite;
+      -o-animation: pulse 6s ease infinite;
+      animation: pulse 6s ease infinite; }
+    .dropzone .dz-preview .dz-progress {
+      opacity: 1;
+      z-index: 1000;
+      pointer-events: none;
+      position: absolute;
+      height: 16px;
+      left: 36%;
+      top: 50%;
+      margin-top: -8px;
+      width: 130px;
+      margin-left: -40px;
+      background: rgba(255, 255, 255, 0.9);
+      -webkit-transform: scale(1);
+      border-radius: 8px;
+      overflow: hidden; }
+      .dropzone .dz-preview .dz-progress .dz-upload {
+        background: #333;
+        background: linear-gradient(to bottom, #666, #444);
+        position: absolute;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: 0;
+        -webkit-transition: width 300ms ease-in-out;
+        -moz-transition: width 300ms ease-in-out;
+        -ms-transition: width 300ms ease-in-out;
+        -o-transition: width 300ms ease-in-out;
+        transition: width 300ms ease-in-out; }
+    .dropzone .dz-preview.dz-error .dz-error-message {
+      display: block; }
+    .dropzone .dz-preview.dz-error:hover .dz-error-message {
+      opacity: 1;
+      pointer-events: auto; }
+    .dropzone .dz-preview .dz-error-message {
+      pointer-events: none;
+      z-index: 1000;
+      position: absolute;
+      display: block;
+      display: none;
+      opacity: 0;
+      -webkit-transition: opacity 0.3s ease;
+      -moz-transition: opacity 0.3s ease;
+      -ms-transition: opacity 0.3s ease;
+      -o-transition: opacity 0.3s ease;
+      transition: opacity 0.3s ease;
+      border-radius: 8px;
+      font-size: 13px;
+      top: 130px;
+      left: -10px;
+      width: 140px;
+      background: #be2626;
+      background: linear-gradient(to bottom, #be2626, #a92222);
+      padding: 0.5em 1.2em;
+      color: white; }
+      .dropzone .dz-preview .dz-error-message:after {
+        content: '';
+        position: absolute;
+        top: -6px;
+        left: 64px;
+        width: 0;
+        height: 0;
+        border-left: 6px solid transparent;
+        border-right: 6px solid transparent;
+        border-bottom: 6px solid #be2626; }
+.kuai-body .smalltitle{
+	font-size: 20px;
+	width: 485px;
+	margin-bottom: 24px;
+}
+.kuai-body .mainbox {
+	background:#FFFFFF url(../images/icon_plus.png) no-repeat 50% 40%;
+	padding: 28px 8px 2px 22px;
+}
+.div-upload{
+	width: 100%;
+	min-height: 304px;
+	cursor: pointer;
+	border: none;
+}
+.kuai-body .bottomtext{
+	width: 430px;
+	font-size: 20px;
+	padding-top:26px;
+}
+.kuai-body .div-file{
+	width: 240px;
+	height: 50px;
+	margin-bottom: 20px;
+}
+.kuai-body .btn-file{
+	width: 240px;
+	height: 50px;
+	background: #1e8ce0;
+	border: none;
+	font-size: 20px;
+	color: #FFFFFF;
+}
+
+
+
+.kuai-body .smalltitle{
+	font-size: 20px;
+	width: 240px;
+	margin-bottom: 24px;
+}
+
+.kuai-body .btn-dev{
+	width: 233px;
+	height: 47px;
+	border: none;
+	border-radius: 10px;
+	font-size: 20px;
+	color: #FFFFFF;
+	margin-bottom: 20px;
+	margin-right: 20px;
+}
+.kuai-body .bottomtext{
+	width: 620px;
+	font-size: 20px;
+	padding-top:26px;
+}
+
+.color1,.color1:hover{
+	background: #b265fa;
+}
+.color2,.color2:hover{
+	background: #239dfa;
+}
+.color3,.color3:hover{
+	background: #fc5c92;
+}
+.color4,.color4:hover{
+	background: #85cb02;
+}
+		*,
+		*:before,
+		*:after {
+		-moz-box-sizing: border-box;
+		-webkit-box-sizing: border-box;
+		box-sizing: border-box;
+		}
+		body {
+		font-family: "Segoe UI", "Lucida Grande", Helvetica, Arial, "Microsoft YaHei", FreeSans, Arimo, "Droid Sans","wenquanyi micro hei","Hiragino Sans GB", "Hiragino Sans GB W3", Arial, sans-serif;
+		color:#FFFFFF;
+		line-height: 1;
+		}
+		a,a:hover{
+		color: #000;
+		text-decoration: none;
+		}
+		.btn:hover{
+		color: #FFFFFF;
+		}
+		.container{
+		width: 910px;
+		margin:0 auto;
+		display: block;
+		}
+		.bs-centered{
+		margin-left: auto;
+		margin-right: auto;
+		float: none;
+		}
+		.col{
+		float: left;
+		}
+
+		.kuai_bg{
+		background-color:#1E8CE0;
+		background-size:100% 100%;
+		}
+		/*header*/
+		.kuai-header{
+		height: 136px;
+		/*  		background: #1e8ce0;*/
+		}
+		.kuai-header .container{
+		height: 136px;
+		}
+		.kuai-header .title{
+		height: 136px;
+		width: 228px;
+		padding: 48px 0 42px 0;
+		font-size: 36px;
+		}
+		.kuai-header .title-text{
+		padding:5px 0 0 12px;
+		}
+
+		/*body*/
+		.kuai-body{
+		min-height: 628px;
+		/*background: #1e8ce0;*/
+		}
+		.kuai-body .mainbox{
+		min-height: 480px;
+		border: 1px solid #FFFFFF;
+		border-radius: 20px;
+		padding: 44px 47px 44px 70px;
+		overflow-y: auto;
+		-webkit-box-shadow:0 0 15px #1e8ce0;
+		box-shadow:0 0 15px #1e8ce0;
+		}
+
+		/*body*/
+		.kuai-footer{
+		height: 360px;
+		background: #01599c;
+		}
+
+		/*footer*/
+		.kuai-footer .footer-left{
+		font-size: 20px;
+		float: left;
+		padding-top: 18px;
+		}
+		.kuai-footer .footer-right{
+		font-size: 20px;
+		float: right;
+		padding-top: 18px;
+		}
+		.footer-right span{
+		margin-left: 10px;
+		}
+
+		.footer-img{
+		margin-top: 60px;
+		}
+		.footer-mix{
+		width: 124px;
+		height: 124px;
+		position: relative;
+		}
+		.footer-row{
+		padding-left: 32px;
+		}
+		.footer-img img{
+		width: 124px;
+		height: 124px;
+		}
+		.footer-img+div{
+		margin-left: 55px;
+		}
+
+		.footer-text{
+		width: 124px;
+		height: 38px;
+		display: block;
+		position: absolute;
+		bottom: 0;
+		font-size: 20px;
+		text-align: center;
+		}
+		.footer-text>div{
+		width: 124px;
+		height: 38px;
+		padding-top: 10px;
+		position: relative;
+		background: #333333;
+		border-radius: 0px 0px 20px 20px;
+		}
+		.btn-install{
+		margin-top: 10px;
+		width: 125px;
+		height: 36px;
+		font-size: 20px;
+		background: #1e8ce0;
+		padding: 0;
+		}
+
+		/*upload.css*/
+		.kuai-body .smalltitle{
+		font-size: 20px;
+		width: 485px;
+		margin-bottom: 24px;
+		}
+		.kuai-body .mainbox {
+		background:#FFFFFF;
+		padding: 28px 8px 2px 22px;
+		}
+		.div-upload{
+		width: 100%;
+		min-height: 304px;
+		cursor: pointer;
+		border: none;
+		}
+		.kuai-body .bottomtext{
+		width: auto;
+		font-size: 20px;
+		padding-top:26px;
+		text-align: center;
+		}
+		.kuai-body .div-file{
+		width: 240px;
+		height: 50px;
+		margin-bottom: 20px;
+		}
+		.kuai-body .btn-file{
+		width: 240px;
+		height: 50px;
+		border: none;
+		font-size: 20px;
+		color: #FFFFFF;
+		}
+		.kuai-body button.btn-file{
+		background:#00cb08;
+		-webkit-box-shadow:inset 0 -4px 0 #669609;
+		box-shadow:inset 0 -4px 0 #01ae07;
+		}
+		.kuai-body button.btn-file i{
+		width:17px;
+		height:17px;
+		margin-right:10px;
+		display:inline-block;
+		background:url('./images/onload.png') no-repeat;
+		background-size:100%;
+		}
+		.kuai-body a.btn-file{
+		background: #2b9bf1;
+		-webkit-box-shadow:inset 0 -4px 0 #2a6496;
+		box-shadow:inset 0 -4px 0 #1a87d9;
+		}
+		.kuai-body a.btn-file i{
+		width:17px;
+		height:17px;
+		margin-right:10px;
+		display:inline-block;
+		background:url('./images/cut.png') no-repeat;
+		background-size:100%;
+		}
+		.kuai-body .btn-shotcut{
+		padding-top:10px;
+		}
+		ul{
+		list-style-type:none;
+		}
+
+		.ul_box{
+		color:#000;
+		width:992px;
+		margin:0 auto;
+		margin-bottom:30px;
+		}
+		.ul_box article{
+		margin:31px 0 21px 0;
+		font-size:20px;
+		}
+		.ul_box li{
+		display:inline-block;
+		margin-right:30px;
+		}
+		.ul_box li img{
+		width:100px;
+		height:100px;
+		display:block;
+		}
+		.ul_box li:last-child{
+		margin-right:0;
+		}
+		.ul_box li p{
+		text-align:center;
+		margin:15px 0 13px 0;
+		font-size: 16px;
+		}
+		.ul_box li .btn_a{
+		border:1px solid #999;
+		display:block;
+		font-size: 15px;
+		text-align:center;
+		width:100px;
+		height:30px;
+		background:#f7f7f7;
+		padding:5px;
+		border-radius:3px;
+		}
+		footer{
+		background:#000;
+		font-size: 15px;
+		color:#666;
+		line-height:60px;
+		text-align:center;
+		}
+		.dropzone{
+			min-height: 304px;
+		    border: none;
+		    padding: 0;
+			background:url('./images/form_bg.png') no-repeat center center;
+			box-sizing: border-box;
+			cursor:pointer;
+		}
+
+    </style>
+</head>
+<!--[if lte IE 9]>
+	<script>
+		if(confirm('浏览器版本过低，将影响功能正常使用，请升级浏览器或更换浏览器')){
+			window.location.href = 'https://support.microsoft.com/zh-cn/help/17621/internet-explorer-downloads'
+		}
+	</script>
+<![endif]-->
+<body>
+<div class="kuai_bg">
+    <div class="kuai-header">
+        <div class="container">
+            <div class="title bs-centered">
+                <div class="title-img col">
+                    <img src="./images/icon_tuisong.png" alt="远程推送">
+                </div>
+                <div class="title-text text-center col">远程推送</div>
+            </div>
+        </div>
+    </div>
+    <div class="kuai-body">
+        <div class="container">
+            <div class="smalltitle bs-centered">
+                点击按钮上传文件，或将文件拖拽到白色区域上传
+            </div>
+        </div>
+        <div class="container">
+            <div class="mainbox bs-centered">
+                <form action="/upload" class="dropzone-upload dropzone" method="post"
+                      enctype="multipart/form-data">
+                    <input id="fallback-file" name="file1" type="file" hidden="true"
+                           style="display: none;">
+                </form>
+                <div class="div-file bs-centered">
+                    <button class="btn btn-file btn-submit" type="button"><i></i>上传文件</button>
+                </div>
+  <!--               <div class="div-file bs-centered">
+                    <a href="/snapshot" class="btn btn-file btn-shotcut"
+                       type="button"><i></i>快速截图</a>
+                </div> -->
+            </div>
+        </div>
+    </div>
+</div>
+<ul class="ul_box">
+    <article>大家都在传</article>
+
+</ul>
+<footer>
+    交流反馈:http:www.znds.com/bbs-38-1.html
+</footer>
+    <!-- js -->
+    <script src="js/jquery-1.11.3.min.js"></script>
+    <script src="js/upload.js"></script>
+    <script src="js/bootstrap.min.js"></script>
+    <script src="js/dropzone.js"></script>
+    <!-- <script src="js/angular.min.js"></script> -->
+<!-- <script src="js/dropzone.js"></script> -->
+<script>
+	// window.onload=function(){
+	// 	var reg = new RegExp("(^|&)again=([^&]*)(&|$)", "i");
+	//     var r = window.location.search.substr(1).match(reg);
+	//     if (!r){
+	//     	window.location.href = window.location.pathname+'?again=true'
+	//     }else{
+	//     	$('body').css('opacity',1)
+	//     }
+	// }
+			$.ajax({
+				type: 'get',
+				url: '/get_installed_apps',
+				success: function(dataParams) {
+
+					//获取数据
+					$.ajax({
+						type: 'post',
+						url: 'http://api.downbei.com/dbapinew/tjyy_push.php',
+						data: {
+							packages: dataParams.toString()
+						},
+						dataType: 'json',
+						success: function(dat) {
+							var data = eval(dat);
+							var str = '';
+							for(var i = 0; i < data.length; i++) {
+
+								var _id = 'item_id_' + i;
+
+								str += '<li>'
+								str += '<a id="' + _id + '"  href="javascript:;" value="' + data[i]['url'] + '">'
+								str += '  <img src="' + data[i]['appico'] + '">'
+								str += ' <p>' + data[i]['title'] + '</p>'
+								str += '<div class="btn_a">下载应用'
+								str += '</div>'
+								str += '</a>'
+								str += '</li>'
+							}
+							$('.ul_box').append(str);
+
+							// 注册点击事件
+							//提交数据
+							$('.ul_box').delegate('a', 'click', function() {
+								var url = $(this).attr('value');
+								var idStr = $(this).attr("id");
+								var name = $(this).find('p').html();
+								var id = idStr.substr(8, 1);
+
+								$.ajax({
+									type: 'post',
+									url: '/sendappinfo',
+									data: {
+										url: data[id]['url'] == null ? '' : data[id]['url'],
+										appico: data[id]['appico'] == null ? '' : data[id]['appico'],
+										title: data[id]['title'] == null ? '' : data[id]['title'],
+										packname: data[id]['packname'] == null ? '' : data[id]['packname'],
+										md5v: data[id]['md5v'] == null ? '' : data[id]['md5v'],
+										banben: data[id]['banben'] == null ? '' : data[id]['banben'],
+										appid: data[id]['appid'] == null ? '' : data[id]['appid']
+									},
+
+									success: function(status) {
+										var json = JSON.parse(status);
+
+										switch(json.status) {
+
+											case 200:
+
+												var str;
+												switch(json.appstatus) {
+
+													case 9:
+														str = '准备开始上传...';
+														break;
+
+													case 3:
+														str = '已安装,请在电视端使用该应用';
+														break;
+
+													case 12:
+														str = '正在上传中...';
+														break;
+
+													case 4:
+													    str='上传完毕';
+														break;
+
+													case 5:
+														str = '上传已暂停';
+														break;
+												}
+
+												alert(name + '  ' + str);
+												break;
+											case 400:
+											case 500:
+												alert('服务器未知错误');
+												break;
+
+										}
+									},
+									error: function() {
+										alert('提交失败')
+									}
+								})
+							})
+						},
+						// error: function(data) {
+						// 	alert('error2')
+						// }
+					})
+
+				},
+				// error: function() {
+				// 	alert("error1");
+				// }
+			})
+
+			$(".dropzone-upload").dropzone({
+				url: "/upload",
+				paramName: "file1", // The name that will be used to transfer the file
+				maxFilesize: 6114, // MB
+				dictDefaultMessage: "点击上传，或者拖拽文件到这里",
+				dictFallbackMessage: "",
+				dictFallbackText: "",
+				dictFileTooBig: "文件太大了 ({{filesize}}MB). 允许的最大文件大小: {{maxFilesize}}MB.",
+				dictInvalidFileType: "你不能上传这个类型的文件.",
+				dictdataError: "服务器响应错误，代码：{{statusCode}} .",
+				dictCancelUpload: "取消上传",
+				dictCancelUploadConfirmation: "你确定要取消这次上传?",
+				dictRemoveFile: "移除文件",
+				forceFallback: false,
+				init: function() {
+					this.on("addedfile", function(file) {
+						$(".dropzone").css("background", "#FFFFFF");
+					});
+					this.on("success", function(file) {
+						console.log("File " + file.name + "uploaded");
+					});
+					this.on("removedfile", function(file) {
+						console.log("File " + file.name + "removed");
+					});
+					this.on("error", function(file, message) {
+						alert(message);
+					});
+				}
+			});
+			$(".dropzone-upload").on('change', function() {
+				$(".dropzone-upload").submit();
+			});
+			$(".btn-submit").click(function() {
+				$(".dropzone-upload").click();
+			})
+</script>
+
+</body>
+
+</html>

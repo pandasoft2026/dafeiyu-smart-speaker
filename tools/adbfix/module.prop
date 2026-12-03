@@ -1,0 +1,6 @@
+id=adbfix
+name=ADB Network Fix
+version=1.0
+versionCode=1
+author=workbuddy
+description=Force enable ADB over network on boot (port 5555) for JD i8 Pro
