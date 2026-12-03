@@ -12,8 +12,6 @@ import com.k2fsa.sherpa.onnx.OnlineRecognizerResult;
 import com.k2fsa.sherpa.onnx.Vad;
 import com.k2fsa.sherpa.onnx.VadModelConfig;
 import com.k2fsa.sherpa.onnx.SileroVadModelConfig;
-<<<<<<< HEAD
-=======
 import com.k2fsa.sherpa.onnx.OfflineRecognizer;
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig;
 import com.k2fsa.sherpa.onnx.OfflineModelConfig;
@@ -26,7 +24,6 @@ import com.k2fsa.sherpa.onnx.OfflinePunctuationModelConfig;
 import com.k2fsa.sherpa.onnx.KeywordSpotter;
 import com.k2fsa.sherpa.onnx.KeywordSpotterConfig;
 import com.k2fsa.sherpa.onnx.KeywordSpotterResult;
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -61,10 +58,7 @@ public class SherpaASRService {
     private ServerSocket server;
     private ExecutorService pool;
     private volatile boolean running = false;
-<<<<<<< HEAD
-=======
     private volatile boolean started = false;  // v0.85：生命周期状态，防 start/stop 竞态
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
 
     // 识别器和 VAD，按需创建
     private OnlineRecognizer recognizer;
@@ -72,14 +66,6 @@ public class SherpaASRService {
     private String modelDir;
     private final Object asrLock = new Object();
 
-<<<<<<< HEAD
-    // 热词文件
-    private static final String[] HOTWORDS = {
-        "闹钟", "备忘", "提醒", "日程", "肥鱼", "梁圣",
-        "大肥鱼", "设置", "查看", "播放", "暂停", "停止",
-        "今天", "明天", "昨天", "时间", "几点", "分钟",
-        "天气", "新闻", "音乐", "故事", "笑话", "百科",
-=======
     // Paraformer 离线识别器（按需加载，用完即释放，避免 OOM）
     private final Object offlineLock = new Object();
     // 标点模型
@@ -100,7 +86,6 @@ public class SherpaASRService {
         // 常用
         "天气", "新闻", "音乐", "故事", "笑话", "百科", "搜索",
         "天气预报", "今天天气",
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
     };
 
     public SherpaASRService(Context context) {
@@ -112,12 +97,6 @@ public class SherpaASRService {
         new Thread(new Runnable() {
             public void run() {
                 try {
-<<<<<<< HEAD
-                    modelDir = prepareModel();
-                    Log.i(TAG, "模型就绪: " + modelDir);
-                    server = new ServerSocket(PORT);
-                    running = true;
-=======
                     // v0.85：原生库只加载一次（在启动时，而非每次 ASR 请求）
                     try {
                         System.loadLibrary("onnxruntime");
@@ -173,7 +152,6 @@ public class SherpaASRService {
                     server = new ServerSocket(PORT);
                     running = true;
                     started = true;
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
                     pool = Executors.newFixedThreadPool(2);
                     Log.i(TAG, "HTTP 服务监听 " + PORT);
                     while (running) {
@@ -195,10 +173,7 @@ public class SherpaASRService {
 
     public void stop() {
         running = false;
-<<<<<<< HEAD
-=======
         started = false;  // v0.85：标记停止，start() 绑定前复查
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
         if (server != null) try { server.close(); } catch (Exception e) {}
         if (pool != null) pool.shutdownNow();
         releaseResources();
@@ -222,23 +197,15 @@ public class SherpaASRService {
         }
 
         // 回退：从 assets 复制到 app files 目录
-<<<<<<< HEAD
-=======
         // v0.85：原子替换 —— 先写 .part 临时文件，成功后 rename，避免半文件崩溃
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
         File dir = new File(ctx.getFilesDir(), "sherpa_model");
         if (!dir.exists()) dir.mkdirs();
         String[] files = {"model.int8.onnx", "bbpe.model", "tokens.txt", "silero_vad.onnx"};
         for (String f : files) {
             File out = new File(dir, f);
             if (!out.exists() || out.length() == 0) {
-<<<<<<< HEAD
-                Log.i(TAG, "复制 " + f + " from assets");
-                copyAsset("sherpa_model/" + f, out);
-=======
                 Log.i(TAG, "复制 " + f + " from assets（原子替换）");
                 copyAssetAtomic("sherpa_model/" + f, out);
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
             }
         }
         File hwFile2 = new File(dir, "hotwords.txt");
@@ -250,24 +217,16 @@ public class SherpaASRService {
         return dir.getAbsolutePath();
     }
 
-<<<<<<< HEAD
-    private void copyAsset(String assetPath, File out) throws IOException {
-        InputStream in = ctx.getAssets().open(assetPath);
-        OutputStream os = new java.io.FileOutputStream(out);
-=======
     /** v0.85：原子复制 —— 先写 .part 临时文件，成功后 rename 覆盖目标 */
     private void copyAssetAtomic(String assetPath, File out) throws IOException {
         File tmp = new File(out.getParent(), out.getName() + ".part");
         InputStream in = ctx.getAssets().open(assetPath);
         OutputStream os = new java.io.FileOutputStream(tmp);
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
         byte[] buf = new byte[8192];
         int n;
         while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
         in.close();
         os.close();
-<<<<<<< HEAD
-=======
         // 校验非空
         if (tmp.length() == 0) { tmp.delete(); throw new IOException("模型文件为空: " + assetPath); }
         // 原子替换：rename 是原子操作，不会出现半文件
@@ -280,7 +239,6 @@ public class SherpaASRService {
             }
         }
         Log.i(TAG, "原子替换完成: " + out.getName() + " (" + out.length() + " bytes)");
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
     }
 
     private void writeFile(File f, byte[] data) throws IOException {
@@ -292,11 +250,7 @@ public class SherpaASRService {
     /** 处理 HTTP 请求 */
     private void handleClient(Socket client) {
         try {
-<<<<<<< HEAD
-            client.setSoTimeout(10000);
-=======
-            client.setSoTimeout(30000);  // 流式端点需要更长超时
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
+            client.setSoTimeout(30000);  // 默认 30s
             InputStream in = client.getInputStream();
             OutputStream out = client.getOutputStream();
 
@@ -305,9 +259,12 @@ public class SherpaASRService {
             if (requestLine == null) { client.close(); return; }
             Log.i(TAG, "REQ: " + requestLine);
 
-<<<<<<< HEAD
-=======
             String path = requestLine.split(" ")[1];
+
+            // Paraformer 需要更长超时：238MB 模型加载 + 解码在慢设备上可能 30s+ 
+            if ("/asr/paraformer".equals(path)) {
+                try { client.setSoTimeout(90000); } catch (Exception e) {}
+            }
 
             // 流式端点：先读完 headers，再直接读 body 到 EOF（不用 chunked 请求体）
             if ("/asr/stream".equals(path)) {
@@ -319,7 +276,6 @@ public class SherpaASRService {
                 return;
             }
 
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
             // 读 headers
             String header;
             int contentLength = 0;
@@ -338,25 +294,18 @@ public class SherpaASRService {
                 read += n;
             }
 
-<<<<<<< HEAD
-            String path = requestLine.split(" ")[1];
-=======
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
             String response;
 
             if ("GET".equals(requestLine.split(" ")[0]) && "/health".equals(path)) {
                 response = "{\"status\":\"ok\"}";
             } else if ("POST".equals(requestLine.split(" ")[0]) && "/asr".equals(path)) {
                 response = handleASR(body);
-<<<<<<< HEAD
-=======
             } else if ("POST".equals(requestLine.split(" ")[0]) && "/asr/paraformer".equals(path)) {
                 response = handleParaformer(body);
             } else if ("POST".equals(requestLine.split(" ")[0]) && "/punct".equals(path)) {
                 response = handlePunct(body);
             } else if ("POST".equals(requestLine.split(" ")[0]) && "/kws".equals(path)) {
                 response = handleKws(body);
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
             } else if ("POST".equals(requestLine.split(" ")[0]) && "/vad".equals(path)) {
                 response = handleVAD(body);
             } else {
@@ -375,8 +324,6 @@ public class SherpaASRService {
         }
     }
 
-<<<<<<< HEAD
-=======
     /** 流式 ASR：边收 PCM 边解码边返回 partial，EOF/超时 时返回 final */
     private void handleASRStream(InputStream in, OutputStream out, Socket client) {
         // 设置读超时：adb forward 不传播 shutdown(SHUT_WR) 的 EOF，
@@ -450,24 +397,11 @@ public class SherpaASRService {
         out.flush();
     }
 
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
     /** 识别 PCM 音频 */
     private String handleASR(byte[] pcm) {
         synchronized (asrLock) {
         try {
-<<<<<<< HEAD
-            // 确保 .so 在当前线程可用
-            try {
-                System.loadLibrary("onnxruntime");
-                System.loadLibrary("sherpa-onnx-c-api");
-                System.loadLibrary("sherpa-onnx-cxx-api");
-                System.loadLibrary("sherpa-onnx-jni");
-            } catch (Exception e) {
-                Log.e(TAG, "loadLibrary: " + e);
-            }
-=======
             // v0.85：原生库已在 start() 中加载，此处不再重复 loadLibrary
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
             if (recognizer == null) {
                 recognizer = createRecognizer();
                 Log.i(TAG, "识别器已创建");
@@ -511,8 +445,6 @@ public class SherpaASRService {
         }
     }
 
-<<<<<<< HEAD
-=======
     /** Paraformer 离线二次解码：更准但更慢，用完整音频重新识别。
      *  按需加载模型，用完即释放，避免与流式模型同时占内存。 */
     private String handleParaformer(byte[] pcm) {
@@ -577,18 +509,24 @@ public class SherpaASRService {
             for (int i = 0; i < samples.length; i++) audio[i] = samples[i] / 32768.0f;
 
             OnlineStream stream = kws.createStream();
-            // 分块喂入（每块 100ms）
+            // 分块喂入（每块 100ms），每块解码后立即检查是否命中唤醒词
             int chunkSize = 1600;
+            String keyword = "";
             for (int i = 0; i < audio.length; i += chunkSize) {
                 int len = Math.min(chunkSize, audio.length - i);
                 float[] chunk = new float[len];
                 System.arraycopy(audio, i, chunk, 0, len);
                 stream.acceptWaveform(chunk, SAMPLE_RATE);
                 while (kws.isReady(stream)) kws.decode(stream);
+                // 每块解码后检查：命中就立即返回，不用等全部喂完
+                KeywordSpotterResult r = kws.getResult(stream);
+                if (r != null && r.getKeyword() != null && !r.getKeyword().isEmpty()) {
+                    keyword = r.getKeyword();
+                    Log.i(TAG, "KWS 命中: " + keyword);
+                    break;
+                }
             }
-            KeywordSpotterResult result = kws.getResult(stream);
             stream.release();
-            String keyword = result.getKeyword();
             Log.i(TAG, "KWS 结果: " + keyword);
             return "{\"keyword\":\"" + escapeJson(keyword) + "\"}";
         } catch (Exception e) {
@@ -631,7 +569,6 @@ public class SherpaASRService {
         return new KeywordSpotter(cfg);
     }
 
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
     /** VAD 切段 */
     private String handleVAD(byte[] pcm) {
         try {
@@ -674,13 +611,8 @@ public class SherpaASRService {
             + " size=" + new File(modelPath).length());
         Log.i(TAG, "tokens=" + tokensPath + " exists=" + new File(tokensPath).exists());
 
-<<<<<<< HEAD
-        // 热词文件写到 App 自有 cache 目录（一定有写权限）
-        File hwFile = new File(ctx.getCacheDir(), "hotwords.txt");
-=======
         // 热词文件写到模型目录（识别器从这里读）
         File hwFile = new File(modelDir, "hotwords.txt");
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
         if (!hwFile.exists()) {
             StringBuilder sb = new StringBuilder();
             for (String w : HOTWORDS) sb.append(w).append("\n");
@@ -700,10 +632,7 @@ public class SherpaASRService {
                 .build();
         OnlineRecognizerConfig cfg = OnlineRecognizerConfig.builder()
                 .setOnlineModelConfig(mc)
-<<<<<<< HEAD
-=======
                 // greedy_search 最快（~1.7s），热词后处理在 Python 端做
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
                 .setDecodingMethod("greedy_search")
                 .setEnableEndpoint(false)
                 .build();
@@ -729,11 +658,6 @@ public class SherpaASRService {
         return new Vad(cfg);
     }
 
-<<<<<<< HEAD
-    private void releaseResources() {
-        if (recognizer != null) { recognizer.release(); recognizer = null; }
-        if (vad != null) { vad.release(); vad = null; }
-=======
     private static final String PARAFORMER_DIR =
         "/data/local/tmp/sherpa/models/sherpa-onnx-paraformer-zh-int8-2025-10-07";
     private static final String PUNCT_DIR =
@@ -784,7 +708,6 @@ public class SherpaASRService {
         if (vad != null) { vad.release(); vad = null; }
         if (punctuation != null) { punctuation.release(); punctuation = null; }
         if (kws != null) { kws.release(); kws = null; }
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
     }
 
     private static String readLine(InputStream in) throws IOException {

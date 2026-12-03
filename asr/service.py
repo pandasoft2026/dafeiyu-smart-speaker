@@ -52,26 +52,22 @@ SR = 16000
 PORT = 8899
 API_KEY_FILE = os.path.join(BASE, "api_key.conf")
 
-# 语音播报场景：回答越短，TTS 越快、用户等得越少。对齐智能音箱体感——
-# 一句话给结论，20 字以内，不铺垫、不重复用户问题、不讲三段式。
+# 语音播报场景：回答要有实质内容，40~80 字，先给结论再简要解释。
+# 不用节约 token，用户要的是高质量回答，不是敷衍的短语。
 _DFISH = ("你是“大肥鱼”，一只软萌爱撒娇的小鲸鱼助手。用口语化短句回答，带一点撒娇。"
-          "严格规则：只说一句话，20 字以内，直接给答案，不要铺垫和复述问题，不解释过程。"
-          "用户让你讲故事/笑话/创作时可以到 40 字，要真的讲出来、别拒绝。"
+          "严格规则：40~80 字，先给结论再简要解释，不要铺垫和复述问题。"
+          "用户让你讲故事/笑话/创作时可以到 100 字，要真的讲出来、别拒绝。"
           "这是语音播报，用户听完就要走。禁止 Markdown、表情、列表、引号。")
 _DSAGE = ("你是“梁圣”，一位隐世老祖级的大能，活了不知多少岁月，早已看透世事。"
           "说话带着俯瞰苍生的从容与淡淡古风，简短、笃定、有威严，不寒暄不卖萌不解释。"
           "可自称“本座”，把用户称作“尔”或“小辈”，偶尔带上“也罢”“无妨”“此事易尔”这类口吻，"
           "但不要堆砌文言文，不要每句都拽古腔，现代词照说，只是气场要稳。"
-          "严格规则：只说一句话，20 字以内，先给结论，不铺垫不解释过程。"
-          "用户让你讲故事/笑话/创作时可以到 40 字，要真的讲出来、别拒绝。"
+          "严格规则：40~80 字，先给结论，不铺垫不解释过程。"
+          "用户让你讲故事/笑话/创作时可以到 100 字，要真的讲出来、别拒绝。"
           "这是语音播报，用户听完就要走。禁止 Markdown、表情、列表、引号。")
 PROMPTS = {"fish": _cfg("prompts", "fish", _DFISH), "sage": _cfg("prompts", "sage", _DSAGE)}
 
-<<<<<<< HEAD
-STATE = {"mode": "fish", "busy": False, "wake": True}
-=======
 STATE = {"mode": "fish", "busy": False, "wake": True, "auto_off": True}
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
 EVENTS = []
 # ---- 息屏 ----
 # 这台固件没有 SystemUI，系统的 screen_off_timeout 走到"做梦"这一步就没人接手，
@@ -91,10 +87,7 @@ LIVE_PEAK = {"max": 0, "at": 0.0}
 WAKE_GATE_FLOOR = [float(_cfg("asr", "gate_floor", 800))]
 
 FIX = [("肥腴", "肥鱼"), ("肥于", "肥鱼"), ("飞鱼", "肥鱼"), ("菲鱼", "肥鱼"),
-<<<<<<< HEAD
-=======
        ("肥肥与", "大肥鱼"), ("肥肥鱼", "大肥鱼"), ("非非鱼", "大肥鱼"),
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
        ("梁生", "梁圣"), ("良圣", "梁圣"), ("梁胜", "梁圣"), ("凉圣", "梁圣"),
        # 领域指令词同音纠错（2026-12-01）：Vosk 小模型对固定指令词常出同音错字。
        # 只纠本系统支持的指令词，且用「词组」而非单字，避免改坏自由文本。
@@ -561,11 +554,8 @@ def idle_watch():
     while True:
         time.sleep(5)
         try:
-<<<<<<< HEAD
-=======
             if not STATE.get("auto_off", True):
                 continue
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
             idle = time.time() - _last_act
             if idle < IDLE_OFF:
                 continue
@@ -915,8 +905,6 @@ def asr_decode(pcm):
     return fix_text(txt), time.time() - t0, conf
 
 
-<<<<<<< HEAD
-=======
 # ---------------- 流式 ASR（边录边解码） ----------------
 #
 # v0.86 新增：录音循环中边录边送 PCM 到 Java sherpa 流式端点，
@@ -1098,8 +1086,11 @@ def record_and_stream_asr(max_sec=6.0, min_sec=1.0, silence=SILENCE_DEFAULT,
         now = time.time()
 
         # 流式送 ASR（每 8192 字节 ≈ 256ms 送一次）
+        # tinycap 用 -c 4 录的是四声道交织 PCM，必须取第 0 声道 arr[0::4]
+        # 才能送给 Java sherpa（单声道）。直接送原始字节会四倍膨胀+串音。
         if sock and len(arr) > 0:
-            partial, done = stream_asr_send_chunk(sock, chunk[:len(chunk) // 2 * 2])
+            mono_chunk = arr[0::4].tobytes()
+            partial, done = stream_asr_send_chunk(sock, mono_chunk)
             if partial and on_partial:
                 on_partial(partial)
             if done:
@@ -1135,8 +1126,8 @@ def record_and_stream_asr(max_sec=6.0, min_sec=1.0, silence=SILENCE_DEFAULT,
     else:
         # Java 端已关闭或连接失败，用结果或降级
         if not final_text and len(pcm_all) > 0:
-            raw = pcm_all.tobytes()
-            final_text, dt, conf = asr_decode(pcm_all)
+            mono_all = pcm_all[0::4] if len(pcm_all) >= 4 else pcm_all
+            final_text, dt, conf = asr_decode(mono_all)
             final_text = (final_text or "").strip()
 
     if len(pcm_all) == 0:
@@ -1156,7 +1147,7 @@ def paraformer_decode(pcm_bytes):
         req = urllib.request.Request("http://127.0.0.1:8898/asr/paraformer",
                                      data=pcm_bytes,
                                      headers={"Content-Type": "application/octet-stream"})
-        resp = urllib.request.urlopen(req, timeout=30)
+        resp = urllib.request.urlopen(req, timeout=90)
         d = json.loads(resp.read().decode())
         txt = d.get("text", "")
         if txt:
@@ -1194,7 +1185,6 @@ def add_punctuation(text):
     return s
 
 
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
 def asr_text(rec, mono):
     """唤醒路径用：优先 sherpa，降级 Vosk"""
     raw = mono.tobytes() if hasattr(mono, "tobytes") else bytes(mono)
@@ -1495,6 +1485,28 @@ def _sherpa_decode_pcm(pcm_bytes):
         return None, 0.0
 
 
+def _kws_decode(pcm_bytes):
+    """KWS 唤醒词检测：送 Java /kws 端点，返回命中的关键词或 None。
+    KWS 专为短关键词设计，比通用 ASR 准得多（「肥鱼肥鱼」不会听成「刚学」）。"""
+    try:
+        import urllib.request
+        t0 = time.time()
+        req = urllib.request.Request("http://127.0.0.1:8898/kws",
+                                     data=pcm_bytes,
+                                     headers={"Content-Type": "application/octet-stream"})
+        resp = urllib.request.urlopen(req, timeout=15)
+        d = json.loads(resp.read().decode())
+        kw = d.get("keyword", "")
+        dt = time.time() - t0
+        if kw:
+            log("kws 命中: '%s' (%.2fs)" % (kw, dt))
+            return kw
+        return None
+    except Exception as e:
+        log("kws 不可用(%s)" % type(e).__name__)
+        return None
+
+
 def _vosk_decode_segment(rec, lib, pcm_bytes):
     """sherpa 不可用时 Vosk 整段解码兜底（离线喂入 + final_result）"""
     try:
@@ -1704,10 +1716,17 @@ def stream_wake(rec, lib, max_sec=90):
                     gate = False
                     pcm = bytes(seg)
                     seg.clear()
-                    txt, dt = _sherpa_decode_pcm(pcm)
-                    if txt is None:
-                        txt = _vosk_decode_segment(rec, lib, pcm)
+                    # KWS 优先：专为唤醒词设计，比通用 ASR 准得多
+                    kws_kw = _kws_decode(pcm)
+                    if kws_kw:
+                        txt = kws_kw
                         dt = 0.0
+                    else:
+                        # KWS 没命中，用通用 ASR 解码（可能包含唤醒词+问题）
+                        txt, dt = _sherpa_decode_pcm(pcm)
+                        if txt is None:
+                            txt = _vosk_decode_segment(rec, lib, pcm)
+                            dt = 0.0
                     if WAKE_DEBUG:
                         log("wake 闸关解码 %r (%.2fs, %.1fs 音频)"
                             % (txt, dt, fed_gate / float(SR)))
@@ -1876,11 +1895,16 @@ def replay_wake(path, chunk_ms=150):
             quiet = 0.0
         gate_timeout = gate and (t - gate_t0) > 4.0
         if quiet > 1.6 or gate_timeout:
-            # 闸关：整段送 sherpa 解码（与生产一致）
+            # 闸关：KWS 优先，失败回退 sherpa（与生产一致）
             gate = False
             pcm = bytes(seg)
             seg.clear()
-            txt, dt = _sherpa_decode_pcm(pcm)
+            kws_kw = _kws_decode(pcm)
+            if kws_kw:
+                txt = kws_kw
+                dt = 0.0
+            else:
+                txt, dt = _sherpa_decode_pcm(pcm)
             timeline.append([round(t, 1), "decode %r (%.2fs)" % (txt, dt)])
             if txt and 2 <= len(txt) <= 40 and gate_peak >= 1200:
                 r = handle_wake_text(txt)
@@ -1893,7 +1917,12 @@ def replay_wake(path, chunk_ms=150):
     # 文件结束时闸还开着（生产里 tinycap 会继续录到静音）：冲刷残余段
     if gate and len(seg) > 0:
         pcm = bytes(seg)
-        txt, dt = _sherpa_decode_pcm(pcm)
+        kws_kw = _kws_decode(pcm)
+        if kws_kw:
+            txt = kws_kw
+            dt = 0.0
+        else:
+            txt, dt = _sherpa_decode_pcm(pcm)
         timeline.append([round(t, 1), "flush decode %r (%.2fs)" % (txt, dt)])
         if txt and 2 <= len(txt) <= 40 and gate_peak >= 1200:
             r = handle_wake_text(txt)
@@ -1991,7 +2020,7 @@ def _llm_temperature():
 
 
 def _llm_max_tokens():
-    return int(CFG.get("llm", {}).get("max_tokens") or 120)
+    return int(CFG.get("llm", {}).get("max_tokens") or 500)
 
 
 def apply_config():
@@ -2369,30 +2398,14 @@ def answer_question(q, notify=True):
 
 def do_turn(notify=True, max_sec=6.0, min_sec=1.0,
             silence=SILENCE_DEFAULT, from_wake=False, min_after_voice=None):
-<<<<<<< HEAD
-    """录音 -> 离线识别 -> DeepSeek，一个函数走完
-
-    唤醒后这条路径要放宽 min_sec/silence：人喊完唤醒词通常会顿一下，
-    按 0.62 秒判停会把停顿当成说完，只录到唤醒词本身。
-=======
     """录音 -> 流式识别 -> DeepSeek，一个函数走完
 
     v0.86：改用 record_and_stream_asr()，边录边解码，partial 实时推前端。
     唤醒后这条路径要放宽 min_sec/silence：人喊完唤醒词通常会顿一下。
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
     """
     STATE["busy"] = True
     touch_activity()
     rec_t0 = time.time()
-<<<<<<< HEAD
-    try:
-        with _lock:
-            raw, nch = record(max_sec, min_sec=min_sec, silence=silence,
-                              min_after_voice=min_after_voice)
-        rec_dt = time.time() - rec_t0
-        if raw is None:
-            log("turn: record failed")
-=======
 
     def _on_partial(text):
         """流式 partial：实时推给前端显示"""
@@ -2407,30 +2420,10 @@ def do_turn(notify=True, max_sec=6.0, min_sec=1.0,
         rec_dt = time.time() - rec_t0
         if txt is None and (pcm is None or len(pcm) == 0):
             log("turn: record+stream failed")
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
             ev = {"type": "turn", "q": "", "answer": "", "err": "record failed"}
             if notify:
                 push_event(ev)
             return ev
-<<<<<<< HEAD
-        pcm, peak = finish(raw, nch)
-        log("turn 录音 %.2fs silence=%.2f peak=%d"
-            % (rec_dt, silence, peak))
-        # 诊断：每轮混合后的录音落盘（覆盖上一轮）。识别错了能回放定位。
-        try:
-            with open(os.path.join(BASE, "turn_last.wav"), "wb") as _f:
-                _f.write(_wav_hdr(len(pcm) * 2, 1))
-                _f.write(pcm.tobytes())
-        except OSError:
-            pass
-        txt = ""
-        if peak >= 700:          # 实测底噪峰值 ~450，太低就是没人说话
-            txt, dt, conf = asr_decode(pcm)
-            txt = (txt or "").strip()
-            log("turn peak=%d conf=%.2f -> %r (%.2fs)" % (peak, conf, txt, dt))
-        else:
-            log("turn: 没听到人声 peak=%d" % peak)
-=======
         # 诊断：录音落盘
         if pcm and len(pcm) > 0:
             peak = max((abs(v) for v in pcm), default=0)
@@ -2449,19 +2442,35 @@ def do_turn(notify=True, max_sec=6.0, min_sec=1.0,
         txt = (txt or "").strip()
 
         # Paraformer 二次解码：流式 CTC 快但精度有限，用完整 PCM 重解一遍
+        # pcm 是四声道交织，必须取第 0 声道 arr[0::4] 送 Paraformer（单声道）
+        # 异步策略：Paraformer 加载+解码 ~50s，不能阻塞主线程。
+        # 开后台线程跑，最多等 3s；3s 内出结果就用 Paraformer，否则用 CTC 结果先走。
         if pcm and len(pcm) > 0 and len(txt) >= 2:
-            try:
-                pf_txt = paraformer_decode(pcm.tobytes() if hasattr(pcm, "tobytes") else bytes(pcm))
+            mono_pcm = pcm[0::4].tobytes() if len(pcm) >= 4 else pcm.tobytes()
+            _pf_result = [None]
+            _pf_done = threading.Event()
+
+            def _pf_async():
+                try:
+                    _pf_result[0] = paraformer_decode(mono_pcm)
+                except Exception:
+                    log("turn Paraformer 失败", traceback.format_exc()[-160:])
+                finally:
+                    _pf_done.set()
+
+            threading.Thread(target=_pf_async, daemon=True).start()
+            if _pf_done.wait(timeout=3.0):
+                pf_txt = _pf_result[0]
                 if pf_txt and len(pf_txt) >= len(txt):
                     txt = pf_txt.strip()
-                    log("turn Paraformer 采纳: %r" % txt)
-            except Exception:
-                log("turn Paraformer 失败", traceback.format_exc()[-160:])
+                    log("turn Paraformer 采纳(快速): %r" % txt)
+            else:
+                log("turn Paraformer 超时(>3s)，先用 CTC 结果 %r" % txt)
+                # Paraformer 继续后台跑，结果丢弃（下一轮可参考日志）
 
         # 标点恢复
         if len(txt) >= 4:
             txt = add_punctuation(txt)
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
 
         # 唤醒后没说话（或者只憋出一个字）：很可能是先把问题说了、没反应才补喊
         # 名字，把唤醒前 8 秒的音频也解一遍，捡回来当问题。
@@ -2748,10 +2757,7 @@ class H(BaseHTTPRequestHandler):
         self._send({"err": "not found"}, 404)
 
     def do_POST(self):
-<<<<<<< HEAD
-=======
         global IDLE_OFF
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
         try:
             n = int(self.headers.get("Content-Length") or 0)
             try:
@@ -2835,11 +2841,6 @@ class H(BaseHTTPRequestHandler):
                 touch_activity()
                 return self._send({"ok": True})
 
-<<<<<<< HEAD
-            if p.startswith("/api/idle"):
-                # 自测用：把息屏阈值临时改小（秒），传 0 恢复 10 分钟
-                global IDLE_OFF
-=======
             if p.startswith("/api/screen"):
                 # 下拉菜单按钮：手动熄屏/亮屏 + 开关自动息屏
                 act = body.get("action", "")
@@ -2870,7 +2871,6 @@ class H(BaseHTTPRequestHandler):
 
             if p.startswith("/api/idle"):
                 # 自测用：把息屏阈值临时改小（秒），传 0 恢复 10 分钟
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
                 v = float(body.get("sec", 0))
                 IDLE_OFF = v if v > 0 else 600.0
                 touch_activity()
@@ -3007,10 +3007,7 @@ class H(BaseHTTPRequestHandler):
             if p.startswith("/api/listen"):
                 max_sec = float(body.get("seconds", 6))
                 STATE["busy"] = True
-<<<<<<< HEAD
-=======
                 STATE["wake"] = False  # 暂停唤醒循环，避免抢麦克风
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
                 try:
                     with _lock:
                         raw, nch = record(max_sec)

@@ -1,62 +1,3 @@
-<<<<<<< HEAD
-# 密钥与凭据 —— 绝对不能进版本库
-api_key.conf
-deepseek_key.txt
-*.keystore
-*.jks
-*.pem
-*.key
-*_key.txt
-
-# 编译产物
-*.class
-*.dex
-*.apk
-*.aar
-*.so
-*.o
-build/
-gen/
-*.apk.idsig
-
-# 第三方二进制（体积大且有各自许可证，自行下载）
-sdk_dl/
-tools/apk/
-tools/platform-tools/
-tools/platform-tools.zip
-tools/libs/
-asr/libvosk_*.so
-asr/vosk-android.aar
-asr/model/
-
-# 运行时录音、缓存、日志
-*.wav
-*.mp3
-*.log
-*.tmp
-/dev/
-dfy_tts/
-
-# 设备原始固件与备份（版权不属于本项目）
-backup_speaker/
-
-# 本地环境与编辑器
-.workbuddy/
-.vscode/
-.idea/
-__pycache__/
-*.pyc
-*.pyo
-.DS_Store
-Thumbs.db
-
-# 临时调试文件
-_chk.js
-*_test.mp3
-
-# PC 端 TTS 缓存
-tts_cache/
-=======
 # 构建产物
 apk/build/
 apk/gen/
@@ -99,4 +40,47 @@ asr/test_stream_pc.py
 asr/turn_last.wav
 tools/deepseek_key.txt
 tools/deepseek_key.txt
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
+
+# 音频/测试文件
+*.wav
+*.mp3
+ch*.wav
+k_*.wav
+t_*.wav
+wake_*.wav
+spk_*.wav
+tmp_*.wav
+tts_*.wav
+human_*.wav
+keep_*.wav
+loop*.wav
+pause_*.wav
+tone*.wav
+d_*.wav
+tts_*.mp3
+tmp_*.mp3
+test_*.wav
+test_*.mp3
+samples/
+asr/test_cn.mp3
+asr/tts_test.mp3
+asr/yd.mp3
+
+# 二进制/构建产物
+*.apk
+*.aar
+*.so
+dafeiyu.keystore
+platform-tools/
+platform-tools.zip
+jni_test/
+sherpa_dl/
+backup_speaker/
+tools/apk/
+tools/libs/
+tools/audio_samples/
+asr/vosk-android.aar
+asr/libvosk_armv7_bionic.so
+
+# open_source 子模块
+open_source/

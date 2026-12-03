@@ -126,16 +126,11 @@
 
   /* 顶部下拉菜单（安卓快捷设置风格） */
   .qshandle { position:fixed; top:0; left:50%; transform:translateX(-50%);
-<<<<<<< HEAD
-    width:64px; height:7px; border-radius:0 0 4px 4px; background:#7E9BB3;
-    cursor:pointer; z-index:95; opacity:.9; }
-=======
     width:72px; height:30px; border-radius:0 0 14px 14px;
     background:rgba(126,155,179,.35); cursor:pointer; z-index:95;
     display:flex; align-items:flex-start; justify-content:center; }
   .qshandle::after { content:''; width:40px; height:5px; border-radius:0 0 3px 3px;
     background:#7E9BB3; margin-top:5px; }
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
   .qsback { position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(15,35,55,.38);
     opacity:0; pointer-events:none; transition:opacity .22s; z-index:96; }
   .qsback.on { opacity:1; pointer-events:auto; }
@@ -160,11 +155,6 @@
   .qsbtns .reb { background:linear-gradient(145deg,#4CB4FF,#2E8FE8); margin-right:12px; }
   .qsbtns .down { background:linear-gradient(145deg,#F4708F,#E25B7B); }
   .sage .qs { background:linear-gradient(180deg,#101E30,#0A1524); }
-<<<<<<< HEAD
-  .sage .qshandle { background:rgba(216,178,106,.55); }
-  .sage .qs .qshd, .sage .qsrow label { color:#E2C58C; }
-  .sage .qsrow .qv { color:#EAF2FA; }
-=======
   .sage .qshandle { background:rgba(216,178,106,.30); }
   .sage .qshandle::after { background:#D9C184; }
   .sage .qs .qshd, .sage .qsrow label { color:#E2C58C; }
@@ -175,7 +165,6 @@
   .sage .idle-opt:active { border-color:#D9B45C !important; background:#D9B45C !important; color:#0A1524 !important; }
   .idle-opt.sel { border-color:#2E8FE8 !important; background:#2E8FE8 !important; color:#fff !important; }
   .sage .idle-opt.sel { border-color:#D9B45C !important; background:#D9B45C !important; color:#0A1524 !important; }
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
 
   /* 主体 */
   .main { flex:1 1 auto; display:flex; min-height:0; padding:10px 32px 0; gap:14px; }
@@ -187,13 +176,6 @@
   }
   .hero img {
     position:relative; max-height:572px; max-width:496px; width:auto; height:auto; display:block;
-<<<<<<< HEAD
-    /* 常驻浮动动画在 4×A35 上实测吃掉 0.6 个核（WebView 占用 66% -> 6%），
-       所以只在「正在听」时才动；阴影由 .halo 提供，不再用昂贵的 drop-shadow */
-    transform-origin:50% 92%;
-  }
-  @keyframes float { 0%,100%{transform:translateY(0) rotate(0)} 50%{transform:translateY(-11px) rotate(-.7deg)} }
-=======
     /* v0.87：常驻微浮（translateY only, 4px/5s），纯合成器操作开销极低。
        translateZ(0) 强制合成器层（Chrome 61 在 scale 容器内动画必需）。
        旧版 rotate+11px+1.5s 吃 0.6 核，rotate 在 Chrome 61 会触发重栅格化。 */
@@ -201,15 +183,11 @@
     animation:microfloat 5s ease-in-out infinite;
   }
   @keyframes microfloat { 0%,100%{transform:translate3d(0,0,0)} 50%{transform:translate3d(0,-4px,0)} }
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
   .hero.listening img {
     animation:float 1.5s ease-in-out infinite;
     will-change:transform; backface-visibility:hidden;
   }
-<<<<<<< HEAD
-=======
   @keyframes float { 0%,100%{transform:translateY(0) rotate(0)} 50%{transform:translateY(-11px) rotate(-.7deg)} }
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
   .hero.listening .halo { background:radial-gradient(closest-side, rgba(255,138,178,.42), rgba(255,138,178,0)); }
 
   /* 对话 */
@@ -456,12 +434,8 @@
   .sage .mic:active { transform:scale(.94); box-shadow:0 14px 32px rgba(216,178,106,.4), inset 0 1px 0 rgba(255,255,255,.16); }
   .sage .mic svg { fill:#DCBE7C; }
   .sage .mic:focus:not(:active) { box-shadow:0 14px 32px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.16); }
-<<<<<<< HEAD
-  .sage .mic.busy { background:linear-gradient(145deg,#8A6A33,#543E19); box-shadow:0 14px 32px rgba(0,0,0,.6); }
-=======
   .sage .mic.busy { background:linear-gradient(145deg,#F5DCA0,#D9B45C); box-shadow:0 14px 32px rgba(216,178,106,.55); }
   .sage .mic.busy svg { fill:#3A2E12; }
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
   .sage .ring { border-color:rgba(216,178,106,.75); }
   .sage .hint { color:#A8BDD2; text-shadow:0 2px 10px rgba(0,0,0,.55); }
   .sage .hint b { color:#E2C58C; }
@@ -500,20 +474,13 @@
   .splash.hide { opacity:0; pointer-events:none; }
 
   /* 动效默认关闭：4×A35 上常驻 animation 等于每帧重绘。
-<<<<<<< HEAD
-     控制中心开启时由 #ccUiStyle 覆盖（见 applyUiConfig）。 */
-=======
      控制中心开启时由 #ccUiStyle 覆盖（见 applyUiConfig）。
      例外：.hero img 微浮（translate3d 4px/5s）开销极低，始终启用。 */
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
   body.cc-noanim *, body.cc-noanim *::before, body.cc-noanim *::after {
     animation: none !important;
     transition: none !important;
   }
-<<<<<<< HEAD
-=======
   body.cc-noanim .hero img { animation: microfloat 5s ease-in-out infinite !important; }
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
   .hero.listening img { will-change: auto; }
 </style>
 </head>
@@ -595,21 +562,6 @@
     <div class="vnum" id="vnum">20%</div>
   </div>
 
-<<<<<<< HEAD
-  <div class="qshandle" id="qshandle" title="快捷设置"></div>
-  <div class="qsback" id="qsback"></div>
-  <div class="qs" id="qs">
-    <div class="qshd"><span>快捷设置</span><span style="font-size:12px;font-weight:700;color:#7E9BB3">上划收起</span></div>
-    <div class="qsrow"><label>亮度</label><input type="range" id="qsBright" min="-1" max="1" step="0.05"><span class="qv" id="qsBrightV">-0.5</span></div>
-    <div class="qsrow"><label>音量</label><input type="range" id="qsVol" min="0" max="15" step="1"><span class="qv" id="qsVolV">8</span></div>
-    <div class="qsbtns">
-      <button class="reb" id="qsReboot">重启设备</button>
-      <button class="down" id="qsShutdown">关机</button>
-    </div>
-  </div>
-
-=======
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
   <div class="splash" id="splash">
     <img id="splashImg" src="avatar_192.png" alt="">
     <div class="n" id="splashName">大肥鱼</div>
@@ -617,10 +569,6 @@
   </div>
 </div>
 
-<<<<<<< HEAD
-<script>
-console.log('UI v4 build 1120-u');
-=======
 <!-- 快捷设置面板必须在 #stage 外面：stage 有 scale transform，
      里面的 position:fixed 会相对 stage 定位（fixed 失效），抓手条会错位被盖住 -->
 <div class="qshandle" id="qshandle" title="快捷设置"></div>
@@ -642,7 +590,7 @@ console.log('UI v4 build 1120-u');
 </div>
 
 <script>
-console.log('UI v4 build 1203-v0.87');
+console.log('UI v4 build 1202-v0.86');
 var API = 'http://127.0.0.1:8899';
 var TTS = 'http://127.0.0.1:8899/api/tts';            // 音箱本地合成，不依赖电脑
 var DESIGN_W = 1280, DESIGN_H = 800;
@@ -1207,8 +1155,6 @@ function onHeard(ev){
   pending = addTyping();
 }
 
-<<<<<<< HEAD
-=======
 /* ASR 流式 partial：录音时实时显示识别文字 */
 var _asrPartialText = '';
 function onAsrPartial(ev){
@@ -1230,7 +1176,6 @@ function clearAsrPartial(){
   if (el) el.style.display = 'none';
 }
 
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
 /* 流式逐句：第一句立刻开播，后续句子排队，文字也逐句贴出来 */
 function onPartial(ev){
   if (!ev || !ev.text) return;
@@ -1256,10 +1201,7 @@ function onPartial(ev){
 
 var _lastTurnKey = '', _lastTurnAt = 0;
 function showTurn(ev){
-<<<<<<< HEAD
-=======
   clearAsrPartial();
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
   console.log('[dfy] turn q=' + (ev.q || '').slice(0, 12) + ' lastQ=' + (lastQ || '').slice(0, 12) + ' ans=' + (ev.answer || '').length);
   // 同一轮 turn 事件重复送达：4 秒内同问题同答案直接丢弃，避免重复播报/上屏
   var key = (ev.q || '') + '|' + (ev.answer || '');
@@ -1448,10 +1390,7 @@ function poll(){
         if (ev.type === 'wake') { onWake(ev); }
         else if (ev.type === 'heard') { onHeard(ev); }
         else if (ev.type === 'partial') { onPartial(ev); }
-<<<<<<< HEAD
-=======
         else if (ev.type === 'asr_partial') { onAsrPartial(ev); }
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
         else if (ev.type === 'turn') { showTurn(ev); }
         else if (ev.type === 'card') { onCard(ev); }
         else if (ev.type === 'alarm') { onAlarm(ev); }
@@ -1639,12 +1578,8 @@ function _renderMonitor(j){
         if (b < 30) icon.classList.add('low'); else icon.classList.remove('low');
       }
 }
-<<<<<<< HEAD
-setInterval(refreshMonitor, 2000);
-=======
 // v0.85：监控轮询改由 boot() 中的 _timers 管理（页面隐藏时停掉）
 // 首次拉取由 boot() 中的 setTimeout 触发
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
 setTimeout(refreshMonitor, 500);
 
 /* ---------- 顶部下拉快捷设置 ---------- */
@@ -1757,28 +1692,18 @@ setTimeout(refreshMonitor, 500);
   }
   document.getElementById('qsReboot').addEventListener('click', function(){
     if (!confirm('确定重启设备？语音服务会中断几秒。')) return;
-<<<<<<< HEAD
-    if (hasAndroid()) { Android.rebootDevice(); return; }
-=======
     // v0.85：移除 Java 直调桥接，改走 HTTP→Python→subprocess
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
     api('/api/system/reboot', {}).then(function(d){
       if (!d.ok) alert('重启失败：' + (d.err || ''));
     });
   });
   document.getElementById('qsShutdown').addEventListener('click', function(){
     if (!confirm('确定关机？')) return;
-<<<<<<< HEAD
-    if (hasAndroid()) { Android.shutdownDevice(); return; }
-=======
     // v0.85：移除 Java 直调桥接，改走 HTTP→Python→subprocess
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
     api('/api/system/shutdown', {}).then(function(d){
       if (!d.ok) alert('关机失败：' + (d.err || ''));
     });
   });
-<<<<<<< HEAD
-=======
   // 自动息屏时长选项：点击高亮选中项 + 通知后端
   var idleOpts = document.querySelectorAll('.idle-opt');
   function selectIdleOpt(btn){
@@ -1797,7 +1722,6 @@ setTimeout(refreshMonitor, 500);
       });
     });
   });
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
 })();
 
 /* ---------- 顶栏行情/天气条 ----------
@@ -1913,16 +1837,6 @@ function refreshMarket(){
   // 预载梁圣背景，避免切换时白闪
   try { var pi = new Image(); pi.src = 'sage_bg.jpg'; } catch(e){}
 
-<<<<<<< HEAD
-  /* 状态窗独立刷新，不挂在 health() 的成功链上。
-     实测：WebView 起得比服务网络栈快时，health() 首次会失败，
-     原来放在 .then 里的 refreshUsage 就永远不执行，余额一直显示「离线」。
-     这里启动即拉一次，并每 30 秒兜底重刷，某次失败下次自愈。 */
-  refreshUsage(false);
-  setInterval(function(){ refreshUsage(false); }, 60000);
-
-  updateVoiceLabel();
-=======
   /* v0.85：页面隐藏时停掉所有轮询，息屏省 CPU */
   var _timers = [];
   function _pauseTimers(){ for (var i=0;i<_timers.length;i++) clearInterval(_timers[i]); _timers=[]; }
@@ -1948,7 +1862,6 @@ function refreshMarket(){
   refreshMonitor();
   _timers.push(setInterval(refreshMonitor, 5000));
   _timers.push(setInterval(health, 30000));
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
 
   health().then(function(ok){
     document.getElementById('bootTxt').textContent = ok ? '我准备好啦' : '语音服务未启动';
@@ -1960,14 +1873,8 @@ function refreshMarket(){
       }
     }, ok ? 800 : 2200);
     setTimeout(function(){ poll(); }, 1200);
-<<<<<<< HEAD
-    setInterval(health, 30000);
-    // 用量横条已在 boot 最外层独立刷新（见上），这里有兜底但不重复首拉
-    // 顶栏行情：启动拉一次，之后每 30 秒（Python 后台每 5s 抓一次已缓存，UI 30s 读一次足够）
-=======
     // 轮询注册到 _timers，页面隐藏时自动停掉
     // health / refreshMonitor / refreshUsage / mktTimer 已在 boot 外层注册
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
     refreshMarket();
     mktTimer = setInterval(refreshMarket, 30000);
   });

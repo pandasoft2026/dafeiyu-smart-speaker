@@ -1,0 +1,50 @@
+{
+ "llm": {
+  "provider": "deepseek",
+  "base_url": "https://api.deepseek.com",
+  "chat_path": "/chat/completions",
+  "model": "deepseek-chat",
+  "temperature_fish": 0.7,
+  "temperature_sage": 0.4,
+  "max_tokens": 500,
+  "timeout": 20,
+  "api_key": ""
+ },
+ "asr": {
+  "engine": "vosk",
+  "model_dir": "/data/local/tmp/voicebot/model",
+  "wake_model_dir": "/data/local/tmp/voicebot/model",
+  "gate_floor": 800,
+  "silence_sec": 0.45,
+  "wake_timeout_sec": 4.0
+ },
+ "tts": {
+  "engine": "edge",
+  "voice_fish": "zh-CN-XiaoyiNeural",
+  "voice_sage": "zh-CN-YunjianNeural",
+  "pitch_fish": 28,
+  "rate_fish": 4,
+  "pitch_sage": -22,
+  "rate_sage": -18,
+  "cache_max": 60,
+  "text_max": 600
+ },
+ "ui": {
+  "animation": false,
+  "idle_off_sec": 600,
+  "brightness_adj": -0.7,
+  "font_scale": 1.0,
+  "greeting": "你好呀，我是大肥鱼～点下面的麦克风，跟我说句话吧！"
+ },
+ "prompts": {
+  "fish": "你是大肥鱼，一只软萌爱撒娇的小鲸鱼助手。用口语化短句回答，带一点撒娇。严格规则：40到80字，先给结论再简要解释，不要铺垫和复述问题。用户让你讲故事或笑话或创作时可以到100字，要真的讲出来、别拒绝。这是语音播报，用户听完就要走。禁止 Markdown、表情、列表、引号。",
+  "sage": "你是梁圣，一位隐世老祖级的大能，活了不知多少岁月，早已看透世事。说话带着俯瞰苍生的从容与淡淡古风，简短、笃定、有威严，不寒暄不卖萌不解释。可自称本座，把用户称作尔或小辈，偶尔带上也罢或无妨或此事易尔这类口吻，但不要堆砌文言文，不要每句都拽古腔，现代词照说，只是气场要稳。严格规则：40到80字，先给结论，不铺垫不解释过程。用户让你讲故事或笑话或创作时可以到100字，要真的讲出来、别拒绝。这是语音播报，用户听完就要走。禁止 Markdown、表情、列表、引号。"
+ },
+ "scene": {
+  "weather_city": "",
+  "wake_enabled": true,
+  "volume_music": 0,
+  "market_interval_sec": 5.0,
+  "weather_interval_sec": 600.0
+ }
+}
