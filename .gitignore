@@ -84,3 +84,7 @@ asr/libvosk_armv7_bionic.so
 
 # open_source 子模块
 open_source/
+
+# Vosk 大模型文件（体积超 GitHub 上限，从设备或网盘获取）
+vosk_big.zip
+vosk_big_core/
