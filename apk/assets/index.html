@@ -44,27 +44,37 @@
   }
   .top-row { display:flex; align-items:center; gap:13px; height:52px; flex:0 0 52px; }
 
-  /* 行情条：只留 4 个关键指标，1 行 4 列，字号不小于状态 chip 的 18px */
+  /* 行情条：6 个指标 + 抓取时间，固定一行。用 flex 让指标按内容收缩，
+     指标多时整体字号压到 13px，保证 1216px 可用宽度内排得下。 */
   .market-bar {
-    flex:0 0 28px; height:28px; display:grid; grid-template-columns:repeat(5, 1fr) auto;
-    grid-template-rows:1fr; column-gap:6px; align-items:center;
+    flex:0 0 28px; height:28px; display:flex; align-items:center;
+    justify-content:space-between; gap:0; overflow:hidden;
   }
   /* 行情抓取时间：最右侧低调灰字，不与指标抢视线 */
+  /* 抓取时间挂在天气行末（右对齐），用一条细竖线与天气分开 */
   .mkt-time {
-    font-size:13px; font-weight:700; color:#8FAABE; white-space:nowrap;
+    font-size:16px; font-weight:800; color:#8FAABE; white-space:nowrap;
     text-align:right; font-variant-numeric:tabular-nums; align-self:center;
+    flex:0 0 auto; padding-left:12px;
+    border-left:1px solid rgba(46,155,240,.18);
   }
   .mkt {
-    display:flex; align-items:baseline; gap:6px; white-space:nowrap;
+    display:flex; align-items:baseline; gap:5px; white-space:nowrap;
     font-size:16px; font-weight:800; color:#335F7E; line-height:1.15;
+    flex:0 0 auto; letter-spacing:-.3px;
   }
-  /* 四个指标名字各自一色，扫一眼就能分清 */
+  /* 六个指标名字各自一色，扫一眼就能分清 */
   .mkt .n { font-size:16px; }
   .mkt.k0 .n { color:#1F6FB8; }   /* 上证-蓝 */
   .mkt.k1 .n { color:#7B4FC0; }   /* 创业板-紫 */
   .mkt.k2 .n { color:#0E8A86; }   /* 纳指-青 */
   .mkt.k3 .n { color:#2E9A8B; }   /* 恒生-青绿 */
   .mkt.k4 .n { color:#C08218; }   /* 沪金-金 */
+  .mkt.k5 .n { color:#C2601A; }   /* BTC-橙 */
+  /* 开/休：紧贴指标名，字号再小一档，不抢主信息 */
+  .mkt .st { font-size:11px; font-weight:700; }
+  .mkt .st.open { color:#1E9B62; }
+  .mkt .st.closed { color:#98AEBC; }
   .mkt .p { color:#123F61; font-variant-numeric:tabular-nums; }
   .mkt .c { font-size:16px; font-variant-numeric:tabular-nums; }
   .mkt .up { color:#D8403B; }     /* 涨=红（A股习惯） */
@@ -73,27 +83,28 @@
   .mkt.weather .n { color:#C08030; }
   .mkt.weather .p { color:#A06020; }
 
-  /* 五天预报条 */
+  /* 未来六天预报条：单行不换行，六格等分 */
   .weather-bar {
     flex:0 0 34px; height:34px; display:flex; align-items:center;
-    gap:0; margin-top:2px; padding-top:2px;
+    justify-content:space-between; gap:0; margin-top:2px; padding-top:2px;
     border-top:1px solid rgba(46,155,240,.14);   /* 与行情条之间的水平分隔线 */
+    overflow:hidden;
   }
   .wcity {
-    flex:0 0 auto; display:flex; align-items:center; gap:5px; padding-right:12px;
-    margin-right:4px; border-right:1px solid rgba(46,155,240,.18);
-    font-size:15px; font-weight:800; color:#3D7097; white-space:nowrap;
+    flex:0 0 auto; display:flex; align-items:center; gap:4px; padding-right:9px;
+    margin-right:3px; border-right:1px solid rgba(46,155,240,.18);
+    font-size:16px; font-weight:800; color:#3D7097; white-space:nowrap;
   }
-  .wcity::before { content:''; width:7px; height:7px; border-radius:50%; background:#5B9BD5; }
+  .wcity::before { content:''; width:6px; height:6px; border-radius:50%; background:#5B9BD5; }
   .wday {
-    flex:1; display:flex; align-items:center; justify-content:center; gap:7px;
-    font-size:16px; font-weight:800; color:#5A7F9B; white-space:nowrap;
+    flex:0 0 auto; display:flex; align-items:center; justify-content:center;
+    gap:2px; font-size:16px; font-weight:800; color:#5A7F9B; white-space:nowrap;
   }
   /* 星期：统一字号字色，今天也不特殊染色，只加粗 */
-  .wday .wd { color:#5A7F9B; font-size:15px; }
+  .wday .wd { color:#5A7F9B; font-size:16px; }
   .wday.today .wd { color:#5A7F9B; font-weight:900; }
   /* 天气现象：每种气象不同字色 */
-  .wday .wt { font-size:15px; }
+  .wday .wt { font-size:16px; }
   .wday .wt.w-sunny { color:#D98A0B; }      /* 晴-金 */
   .wday .wt.w-cloudy { color:#6B8FA8; }     /* 多云-灰蓝 */
   .wday .wt.w-overcast { color:#7A7F8C; }   /* 阴-灰 */
@@ -101,7 +112,7 @@
   .wday .wt.w-snow { color:#3AA0B8; }       /* 雪-青 */
   .wday .wt.w-fog { color:#9A86B5; }        /* 雾-紫 */
   .wday .wt.w-thunder { color:#8B5CF6; }    /* 雷-紫亮 */
-  .wday .wn { color:#20557B; font-variant-numeric:tabular-nums; font-size:15px; }
+  .wday .wn { color:#20557B; font-variant-numeric:tabular-nums; font-size:16px; }
   .logo { width:44px; height:44px; border-radius:14px; flex:0 0 44px; object-fit:cover; box-shadow:0 6px 16px rgba(46,155,240,.26); }
   .brand { font-size:26px; font-weight:900; letter-spacing:.5px; color:#0F3355; line-height:1.1; white-space:nowrap; }
   .sub { font-size:15px; color:#7C9FBA; font-weight:700; margin-left:6px; white-space:nowrap; }
@@ -117,12 +128,16 @@
   .clock { font-size:18px; font-weight:900; color:#2E7FB8; margin-left:16px; font-variant-numeric:tabular-nums; display:flex; align-items:center; gap:6px; }
   .clock #dateTxt { font-size:18px; font-weight:900; }
 
-  /* 安卓式电池：外框 + 内部数字，≥30% 绿、<30% 红 */
-  .bat { width:36px; height:20px; flex:0 0 auto; color:#3FAF5A; }
+  /* 安卓式电池：外框 + 内部数字，≥30% 绿、<30% 红
+     viewBox 52×26，内框可视区 x 3.4~40.4（宽 37），数字字号 11.5，
+     "100%" 四字宽约 25 单位居中排在内框里，不会超出 */
+  .bat { width:52px; height:26px; flex:0 0 auto; color:#3FAF5A; }
   .bat .bfill { fill:#3FAF5A; transition:width .4s, fill .4s; }
   .bat.low { color:#E25B4A; }
   .bat.low .bfill { fill:#E25B4A; }
-  .bat text { font-size:10px; font-weight:900; fill:currentColor; text-anchor:middle; }
+  .bat text { font-size:14px; font-weight:900; text-anchor:middle;
+              fill:#FFFFFF; paint-order:stroke;
+              stroke:rgba(24,60,44,.5); stroke-width:.42px; stroke-linejoin:round; }
 
   /* 顶部下拉菜单（安卓快捷设置风格） */
   .qshandle { position:fixed; top:0; left:50%; transform:translateX(-50%);
@@ -397,6 +412,9 @@
   .sage .mkt.k2 .n { color:#5FE0D8; }
   .sage .mkt.k3 .n { color:#6FE0C8; }
   .sage .mkt.k4 .n { color:#F0C45E; }
+  .sage .mkt.k5 .n { color:#F0A05E; }
+  .sage .mkt .st.open { color:#6FE0A8; }
+  .sage .mkt .st.closed { color:#8FA3B6; }
   .sage .mkt .up { color:#FF8A84; }
   .sage .mkt .down { color:#5FDDA8; }
   .sage .mkt .flat { color:#94A9BC; }
@@ -405,8 +423,8 @@
   .sage .weather-bar .wday { color:#C6D6E6; }
   .sage .weather-bar .wcity { color:#E8C579; border-right-color:rgba(216,178,106,.3); }
   .sage .weather-bar .wcity::before { background:#D9C184; }
-  .sage .weather-bar .wd { color:#C6D6E6; font-size:15px; }   /* 深色主题星期也统一色 */
-  .sage .weather-bar .wt { font-size:15px; }
+  .sage .weather-bar .wd { color:#C6D6E6; font-size:16px; }   /* 深色主题星期也统一色 */
+  .sage .weather-bar .wt { font-size:16px; }
   .sage .weather-bar .wt.w-sunny { color:#F5CE6E; }
   .sage .weather-bar .wt.w-cloudy { color:#B8CBDA; }
   .sage .weather-bar .wt.w-overcast { color:#AAB4C2; }
@@ -495,11 +513,11 @@
         <div class="sub" id="sub">当前语音模型：本地</div>
         <div class="spacer"></div>
         <div class="clock">
-          <svg class="bat" id="batIcon" viewBox="0 0 40 22">
-            <rect x="1" y="3" width="32" height="16" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
-            <rect x="34.5" y="7" width="4" height="8" rx="1.6" fill="currentColor"/>
-            <rect class="bfill" id="batFill" x="3.4" y="5.2" width="28" height="11.6" rx="2"/>
-            <text id="batTxt" x="17" y="14.5">--</text>
+          <svg class="bat" id="batIcon" viewBox="0 0 52 26">
+            <rect x="1" y="4" width="42" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="1.9"/>
+            <rect x="44.5" y="9.5" width="5" height="7" rx="1.8" fill="currentColor"/>
+            <rect class="bfill" id="batFill" x="3.4" y="6.4" width="37" height="13.2" rx="2.4"/>
+            <text id="batTxt" x="23" y="17.4">--</text>
           </svg>
           <span id="dateTxt"></span><span id="clock">--:--</span>
         </div>
@@ -584,9 +602,11 @@
     <button class="idle-opt" data-sec="0" style="padding:5px 12px;font-size:12px;font-weight:700;border:2px solid #CFE3F2;border-radius:8px;background:#fff;color:#4A7CA3;cursor:pointer">永不</button>
   </div>
   <div class="qsbtns">
+    <button class="reb" id="qsSettings">系统设置</button>
     <button class="reb" id="qsReboot">重启设备</button>
     <button class="down" id="qsShutdown">关机</button>
   </div>
+  <div style="text-align:center;margin-top:8px;font-size:11px;color:#888">进入系统设置后，说「肥鱼肥鱼」或按触摸键返回</div>
 </div>
 
 <script>
@@ -1573,8 +1593,8 @@ function _renderMonitor(j){
       if (b !== null && b !== undefined) {
         var fill = document.getElementById('batFill');
         var icon = document.getElementById('batIcon');
-        fill.setAttribute('width', Math.max(0.6, 28 * b / 100));
-        document.getElementById('batTxt').textContent = b + '%';
+        fill.setAttribute('width', Math.max(0.6, 37 * b / 100));
+        document.getElementById('batTxt').textContent = String(b);
         if (b < 30) icon.classList.add('low'); else icon.classList.remove('low');
       }
 }
@@ -1690,6 +1710,10 @@ setTimeout(refreshMonitor, 500);
         }
       }).catch(function(){});
   }
+  document.getElementById('qsSettings').addEventListener('click', function(){
+    // 直调 Java 桥接打开 Android 系统设置（WiFi/蓝牙/关于等）
+    try { window.Android.openSystemSettings(); } catch(e){ alert('无法打开系统设置：' + e); }
+  });
   document.getElementById('qsReboot').addEventListener('click', function(){
     if (!confirm('确定重启设备？语音服务会中断几秒。')) return;
     // v0.85：移除 Java 直调桥接，改走 HTTP→Python→subprocess
@@ -1710,9 +1734,27 @@ setTimeout(refreshMonitor, 500);
     idleOpts.forEach(function(b){ b.classList.remove('sel'); });
     btn.classList.add('sel');
   }
-  // 默认选中 5 分钟
-  var defaultOpt = document.querySelector('.idle-opt[data-sec="300"]');
-  if (defaultOpt) selectIdleOpt(defaultOpt);
+  // 按后端实际生效的时长回显，避免「选了 30 秒，重开又显示 5 分钟」
+  api('/api/config').then(function(d){
+    var rt = (d && d._runtime) || {};
+    if (rt.auto_off === false) { var ne = document.querySelector('.idle-opt[data-sec="0"]'); if (ne) selectIdleOpt(ne); return; }
+    var sec = rt.idle_off;
+    var target = document.querySelector('.idle-opt[data-sec="' + sec + '"]');
+    if (!target) {
+      // 后端返回的不是预设档位（例如手动设过别的值），挑最接近的一档
+      var best = null, bd = 1e9;
+      idleOpts.forEach(function(b){
+        var v = parseInt(b.getAttribute('data-sec')) || 999999;
+        var dd = Math.abs(v - sec);
+        if (dd < bd) { bd = dd; best = b; }
+      });
+      target = best;
+    }
+    if (target) selectIdleOpt(target);
+  }).catch(function(){
+    var def = document.querySelector('.idle-opt[data-sec="300"]');
+    if (def) selectIdleOpt(def);
+  });
   idleOpts.forEach(function(btn){
     btn.addEventListener('click', function(){
       selectIdleOpt(btn);
@@ -1742,13 +1784,14 @@ function makeMktNode(isWeather){
   var d = document.createElement('div');
   d.className = 'mkt' + (isWeather ? ' weather' : '');
   var n = document.createElement('span'); n.className = 'n';
+  var s = document.createElement('span'); s.className = 'st';   // 开/休标记
   var p = document.createElement('span'); p.className = 'p';
   var c = document.createElement('span'); c.className = 'c';
-  d.appendChild(n); d.appendChild(p); d.appendChild(c);
-  return {el:d, n:n, p:p, c:c};
+  d.appendChild(n); d.appendChild(s); d.appendChild(p); d.appendChild(c);
+  return {el:d, n:n, s:s, p:p, c:c};
 }
-// 只显示这 4 个关键指标（顺序即颜色顺序 k0~k3）
-var MKT_KEEP = ['上证', '创业板', '纳指', '恒生', '沪金'];
+// 只显示这 6 个关键指标（顺序即颜色顺序 k0~k5）
+var MKT_KEEP = ['上证', '创业板', '纳指', '恒生', '沪金', 'BTC'];
 function renderMarket(d){
   var bar = document.getElementById('marketBar');
   if (!bar || !d) return;
@@ -1769,24 +1812,19 @@ function renderMarket(d){
     var it = list[i], nd = mktNodes[i];
     nd.el.className = 'mkt k' + i;
     nd.n.textContent = it.name;
+    // 开/休：只在该品种确实拿到行情、且能判定时才显示，判不出就不标
+    if (it.state === '开' || it.state === '休') {
+      nd.s.textContent = '(' + it.state + ')';
+      nd.s.className = 'st ' + (it.state === '开' ? 'open' : 'closed');
+    } else {
+      nd.s.textContent = '';
+      nd.s.className = 'st';
+    }
     nd.p.textContent = fmtPx(it.price);
     nd.c.textContent = fmtPct(it.pct);
     nd.c.className = 'c ' + mktClass(it.pct);
   }
-  // 行情抓取时间：服务端成功跑完一次所有行情数据的时间戳（market_at），
-  // 不区分休市——只看数据是什么时候抓到的。取不到就隐藏。
-  var mt = document.getElementById('mktTime');
-  if (!mt) { mt = document.createElement('div'); mt.id = 'mktTime';
-    mt.className = 'mkt-time'; bar.appendChild(mt); }
-  if (d.market_at) {
-    var tm = new Date(d.market_at * 1000);
-    mt.textContent = ('0' + tm.getHours()).slice(-2) + ':'
-      + ('0' + tm.getMinutes()).slice(-2) + ':'
-      + ('0' + tm.getSeconds()).slice(-2);
-    mt.style.display = '';
-  } else {
-    mt.style.display = 'none';
-  }
+  // 行情抓取时间移到了天气行末尾，这里只留占位说明（真正的渲染在下面）
   var w = d.weather || {};
   // 天气现象 → 色类
   function wtClass(s){
@@ -1807,7 +1845,8 @@ function renderMarket(d){
     if (!city) { city = document.createElement('div'); city.className = 'wcity';
       city.id = 'wCity'; bar.insertBefore(city, bar.firstChild); }
     city.textContent = w.city || '—';
-    while (bar.children.length < days.length + 1) {
+    // 按 .wday 数量补齐，不能用 children.length：末尾还挂着抓取时间节点
+    while (bar.querySelectorAll('.wday').length < days.length) {
       var d0 = document.createElement('div'); d0.className = 'wday';
       var a = document.createElement('span'); a.className = 'wd';
       var b = document.createElement('span'); b.className = 'wt';
@@ -1815,14 +1854,29 @@ function renderMarket(d){
       d0.appendChild(a); d0.appendChild(b); d0.appendChild(c);
       bar.appendChild(d0);
     }
+    var wds = bar.querySelectorAll('.wday');
     for (var k = 0; k < days.length; k++) {
-      var dd = days[k], el = bar.children[k + 1];   // +1 跳过城市 chip
+      var dd = days[k], el = wds[k];
       el.className = 'wday' + (k === 0 ? ' today' : '');
       el.children[0].textContent = dd.day;
       el.children[1].textContent = dd.desc || '—';
       el.children[1].className = 'wt ' + wtClass(dd.desc);
       el.children[2].textContent = (dd.hi === null || dd.hi === undefined ? '—' : Math.round(dd.hi) + '°')
         + '/' + (dd.lo === null || dd.lo === undefined ? '—' : Math.round(dd.lo) + '°');
+    }
+    // 行情抓取时间：挂在天气行最后（右对齐）。取不到就隐藏。
+    var mt = document.getElementById('mktTime');
+    if (!mt) { mt = document.createElement('div'); mt.id = 'mktTime';
+      mt.className = 'mkt-time'; }
+    bar.appendChild(mt);            // appendChild 对已存在的节点是「移到末尾」
+    if (d.market_at) {
+      var tm = new Date(d.market_at * 1000);
+      mt.textContent = ('0' + tm.getHours()).slice(-2) + ':'
+        + ('0' + tm.getMinutes()).slice(-2) + ':'
+        + ('0' + tm.getSeconds()).slice(-2);
+      mt.style.display = '';
+    } else {
+      mt.style.display = 'none';
     }
   }
 }

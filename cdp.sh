@@ -5,11 +5,7 @@
 #       ./cdp.sh 'document.elementsFromPoint(1120,501).map(e=>e.tagName+"."+e.className)'
 set -e
 ADB="/d/workbuddy/2026-11-19-10-59-25/tools/platform-tools/adb.exe"
-<<<<<<< HEAD
-DEV="${SPEAKER_IP:-192.168.1.50}:5555"
-=======
 DEV=$(sh "$(dirname "$0")/ah.sh" devices 2>/dev/null | grep "device$" | head -1 | cut -f1)
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
 export MSYS_NO_PATHCONV=1
 
 [ $# -ge 1 ] || { echo "usage: cdp.sh <js>"; exit 2; }

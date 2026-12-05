@@ -2,13 +2,16 @@ package com.dafeiyu.home;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.database.ContentObserver;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -23,6 +26,8 @@ public class MainActivity extends Activity {
     private WebView web;
     private AudioManager am;
     private SherpaASRService sherpaSvc;
+    private View backOverlay;
+    private WindowManager winMgr;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -115,7 +120,10 @@ public class MainActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) hideSystemUi();
+        if (hasFocus) {
+            hideSystemUi();
+            hideBackOverlay();
+        }
     }
 
     @Override
@@ -221,6 +229,74 @@ public class MainActivity extends Activity {
     // 安全（v0.85）：移除 rebootDevice / shutdownDevice @JavascriptInterface 桥接
     // 原因：前端 XSS 可直接调用 Java Runtime.exec("reboot") 重启/关机设备
     // 重启/关机改走 HTTP→Python→subprocess（需服务端鉴权），不再暴露给 JS
+
+    /** 打开 Android 系统设置（WiFi/蓝牙/关于等） */
+    @JavascriptInterface
+    public void openSystemSettings() {
+        android.util.Log.i("DFY", "openSystemSettings called");
+        try {
+            startActivity(new android.content.Intent(
+                android.provider.Settings.ACTION_SETTINGS));
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    showBackOverlay();
+                    android.util.Log.i("DFY", "showBackOverlay done");
+                }
+            });
+        } catch (Exception e) {
+            android.util.Log.e("DFY", "openSystemSettings err: " + e);
+        }
+    }
+
+    /** 悬浮返回按钮：仅在打开系统设置后显示，App 回到前台自动隐藏 */
+    private void showBackOverlay() {
+        if (backOverlay != null) return;
+        try {
+            winMgr = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
+            backOverlay = new View(this);
+            GradientDrawable bg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.parseColor("#4A7CA3"), Color.parseColor("#3A6A93")});
+            bg.setCornerRadius(28);
+            backOverlay.setBackground(bg);
+            backOverlay.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    android.util.Log.i("DFY", "backOverlay onClick");
+                    // 大肥鱼是 HOME launcher，发 HOME intent 拉回前台
+                    Intent i = new Intent(Intent.ACTION_MAIN);
+                    i.addCategory(Intent.CATEGORY_HOME);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                    // 延迟隐藏 overlay：等 App 回到前台后再移除
+                    backOverlay.postDelayed(new Runnable() {
+                        @Override
+                        public void run() { hideBackOverlay(); }
+                    }, 500);
+                }
+            });
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                120, 120, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                android.graphics.PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.RIGHT | Gravity.CENTER_VERTICAL;
+            lp.x = 20;
+            lp.y = 0;
+            winMgr.addView(backOverlay, lp);
+            android.util.Log.i("DFY", "backOverlay shown");
+        } catch (Exception e) {
+            android.util.Log.e("DFY", "showBackOverlay failed: " + e);
+        }
+    }
+
+    private void hideBackOverlay() {
+        if (backOverlay != null && winMgr != null) {
+            winMgr.removeView(backOverlay);
+            backOverlay = null;
+        }
+    }
 
     /** 读真实系统音量：直调 AudioManager，绕过 HTTP→Python→media volume --get */
     @JavascriptInterface

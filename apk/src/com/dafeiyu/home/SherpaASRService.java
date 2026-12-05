@@ -66,8 +66,11 @@ public class SherpaASRService {
     private String modelDir;
     private final Object asrLock = new Object();
 
-    // Paraformer 离线识别器（按需加载，用完即释放，避免 OOM）
+    // Paraformer 离线识别器（常驻复用；空闲 90s 释放；内存不足时跳过）
     private final Object offlineLock = new Object();
+    private OfflineRecognizer paraformerRec = null;
+    private volatile long paraformerLastUse = 0;
+    private java.util.concurrent.ScheduledExecutorService paraformerReaper = null;
     // 标点模型
     private OfflinePunctuation punctuation;
     // KWS 唤醒词检测
@@ -152,7 +155,9 @@ public class SherpaASRService {
                     server = new ServerSocket(PORT);
                     running = true;
                     started = true;
-                    pool = Executors.newFixedThreadPool(2);
+                    // J4：连接池 2→3。流式 ASR / KWS / Paraformer 三条路各占一条，
+                    // 不再互相排队等空闲线程。
+                    pool = Executors.newFixedThreadPool(3);
                     Log.i(TAG, "HTTP 服务监听 " + PORT);
                     while (running) {
                         try {
@@ -251,6 +256,8 @@ public class SherpaASRService {
     private void handleClient(Socket client) {
         try {
             client.setSoTimeout(30000);  // 默认 30s
+            // J3：关 Nagle，partial 不再被攒包等待，每块立刻发出
+            try { client.setTcpNoDelay(true); } catch (Exception e) {}
             InputStream in = client.getInputStream();
             OutputStream out = client.getOutputStream();
 
@@ -445,31 +452,87 @@ public class SherpaASRService {
         }
     }
 
+    /** 读 /proc/meminfo 的 MemAvailable（MB）；读不到返回 -1 */
+    private long memAvailableMB() {
+        java.io.BufferedReader r = null;
+        try {
+            r = new java.io.BufferedReader(new java.io.FileReader("/proc/meminfo"));
+            String line;
+            while ((line = r.readLine()) != null) {
+                if (line.startsWith("MemAvailable:")) {
+                    String[] p = line.trim().split("\\s+");
+                    return Long.parseLong(p[1]) / 1024;   // kB -> MB
+                }
+            }
+        } catch (Exception e) {
+            // 忽略，返回 -1
+        } finally {
+            if (r != null) try { r.close(); } catch (Exception e) {}
+        }
+        return -1;
+    }
+
+    /** Paraformer 常驻识别器：首次用时加载，之后复用。
+     *  空闲 90s 由后台线程释放；内存低于 180MB 时不再加载（避免无意义的失败尝试）。 */
+    private OfflineRecognizer ensureParaformer() throws Exception {
+        if (paraformerRec != null) return paraformerRec;
+        long avail = memAvailableMB();
+        if (avail > 0 && avail < 180) {
+            throw new IllegalStateException("mem_available=" + avail + "MB < 180MB，跳过");
+        }
+        paraformerRec = createOfflineRecognizer();
+        Log.i(TAG, "Paraformer 模型加载完成（常驻复用）");
+        // 起一个守护线程：每 30s 检查一次，空闲超过 90s 就释放
+        if (paraformerReaper == null) {
+            paraformerReaper = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(
+                new java.util.concurrent.ThreadFactory() {
+                    public Thread newThread(Runnable r) {
+                        Thread t = new Thread(r, "pf-reaper");
+                        t.setDaemon(true);
+                        return t;
+                    }
+                });
+            paraformerReaper.scheduleWithFixedDelay(new Runnable() {
+                public void run() {
+                    synchronized (offlineLock) {
+                        if (paraformerRec != null
+                                && System.currentTimeMillis() - paraformerLastUse > 90000) {
+                            try { paraformerRec.release(); } catch (Exception e) {}
+                            paraformerRec = null;
+                            Log.i(TAG, "Paraformer 空闲 90s，已释放");
+                        }
+                    }
+                }
+            }, 30, 30, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        return paraformerRec;
+    }
+
     /** Paraformer 离线二次解码：更准但更慢，用完整音频重新识别。
-     *  按需加载模型，用完即释放，避免与流式模型同时占内存。 */
+     *  模型常驻复用，不再每次重读 238MB；空闲 90s 自动释放。 */
     private String handleParaformer(byte[] pcm) {
         synchronized (offlineLock) {
-        OfflineRecognizer rec = null;
+        OfflineStream stream = null;
         try {
-            rec = createOfflineRecognizer();
+            OfflineRecognizer rec = ensureParaformer();
+            paraformerLastUse = System.currentTimeMillis();
             short[] samples = new short[pcm.length / 2];
             ByteBuffer bb = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN);
             for (int i = 0; i < samples.length; i++) samples[i] = bb.getShort();
             float[] audio = new float[samples.length];
             for (int i = 0; i < samples.length; i++) audio[i] = samples[i] / 32768.0f;
 
-            OfflineStream stream = rec.createStream();
+            stream = rec.createStream();
             stream.acceptWaveform(audio, SAMPLE_RATE);
             rec.decode(stream);
             OfflineRecognizerResult result = rec.getResult(stream);
-            stream.release();
             Log.i(TAG, "Paraformer 结果: " + result.getText());
             return "{\"text\":\"" + escapeJson(result.getText()) + "\"}";
         } catch (Exception e) {
             Log.e(TAG, "handleParaformer: " + e);
             return "{\"error\":\"" + escapeJson(e.toString()) + "\"}";
         } finally {
-            if (rec != null) rec.release();
+            if (stream != null) try { stream.release(); } catch (Exception e) {}
         }
         }
     }
@@ -708,6 +771,10 @@ public class SherpaASRService {
         if (vad != null) { vad.release(); vad = null; }
         if (punctuation != null) { punctuation.release(); punctuation = null; }
         if (kws != null) { kws.release(); kws = null; }
+        if (paraformerReaper != null) { paraformerReaper.shutdownNow(); paraformerReaper = null; }
+        synchronized (offlineLock) {
+            if (paraformerRec != null) { paraformerRec.release(); paraformerRec = null; }
+        }
     }
 
     private static String readLine(InputStream in) throws IOException {

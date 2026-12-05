@@ -27,11 +27,14 @@ TX_CODES = [
     ("hkHSI", "恒生", "hk"),
     ("hkHSTECH", "恒科", "hk"),
 ]
-# 新浪补充：日经、人民币金(沪金99)、美元金(伦敦金)
+# 新浪补充：日经、人民币金(沪金99)、美元金(伦敦金)、比特币
+# 注意：hf_BTC 是 CME 比特币**期货**报价。设备网络只到这个源能实时更新，
+# 现货源 fx_sbtcusd 实测时间戳长期冻结（停在 03:00:01 不动），不可用。
 SINA_CODES = [
     ("int_nikkei", "日经", "jp", 0),
     ("gds_AU9999", "沪金", "gold", 0),
     ("hf_XAU", "伦敦金", "gold", 0),
+    ("hf_BTC", "BTC", "btc", 0),
 ]
 
 _cache = {"data": None, "at": 0.0}
@@ -97,13 +100,54 @@ def _parse_sina(txt):
             # 沪金99: 现价,0,买,卖,高,低,时间,昨收,...  → 用昨收算涨跌幅
             price, prev = _num(f[0]), _num(f[7]) if len(f) > 7 else None
             pct = round((price - prev) / prev * 100, 2) if (price and prev) else None
-            out[code] = {"price": price, "pct": pct}
+            out[code] = {"price": price, "pct": pct,
+                         "hms": f[6] if len(f) > 6 else None}
         elif code == "hf_XAU":
             # 伦敦金: 现价,昨收,买,卖,高,低,时间,...  → 第1项是昨收（不是涨跌幅！）
             price, prev = _num(f[0]), _num(f[1]) if len(f) > 1 else None
             pct = round((price - prev) / prev * 100, 2) if (price and prev) else None
-            out[code] = {"price": price, "pct": pct}
+            out[code] = {"price": price, "pct": pct,
+                         "hms": f[6] if len(f) > 6 else None}
+        elif code == "hf_BTC":
+            # 比特币(CME期货): 现价,,买,卖,高,低,时间,昨收,昨结,... → 第 1 项为空，昨收在 f[7]
+            price = _num(f[0])
+            prev = _num(f[7]) if len(f) > 7 else None
+            pct = round((price - prev) / prev * 100, 2) if (price and prev) else None
+            out[code] = {"price": price, "pct": pct,
+                         "hms": f[6] if len(f) > 6 else None}
     return out
+
+
+def _state_from_ts(ts):
+    """腾讯行情时间 → 开/休。
+    三种格式都要认：A股 `20261203161427`、美股 `2026-12-03 17:15:59`、
+    港股 `2026/12/03 18:31:19`。统一先去掉非数字再解析。
+    判据是数据新鲜度：最近 5 分钟内有更新即为开市，否则休市。
+    这个办法不依赖节假日表，收盘后时间戳会停住，自然判为休市。"""
+    try:
+        import datetime
+        digits = re.sub(r"\D", "", str(ts))
+        if len(digits) < 14:
+            return None
+        dt = datetime.datetime.strptime(digits[:14], "%Y%m%d%H%M%S")
+        return "开" if abs((datetime.datetime.now() - dt).total_seconds()) <= 300 else "休"
+    except Exception:
+        return None
+
+
+def _state_from_hms(hms):
+    """新浪行情只给 HH:MM:SS（无日期）→ 与当前时刻做环形比对，≤5 分钟算开市。"""
+    try:
+        import datetime
+        p = [int(x) for x in str(hms).split(":")[:3]]
+        now = datetime.datetime.now()
+        a = now.hour * 3600 + now.minute * 60 + now.second
+        b = p[0] * 3600 + p[1] * 60 + p[2]
+        d = abs(a - b)
+        d = min(d, 86400 - d)          # 跨零点取环形最短距离
+        return "开" if d <= 300 else "休"
+    except Exception:
+        return None
 
 
 def _fetch_market():
@@ -123,9 +167,10 @@ def _fetch_market():
         items.append({"name": name, "cat": cat,
                       "price": d["price"] if d else None,
                       "pct": d["pct"] if d else None,
-                      "time": d["time"] if d else None})
+                      "time": d["time"] if d else None,
+                      "state": _state_from_ts(d["time"]) if d else None})
 
-    # 新浪：日经 + 人民币金 + 美元金
+    # 新浪：日经 + 人民币金 + 美元金 + 比特币
     try:
         codes = ",".join(c for c, _, _, _ in SINA_CODES)
         sn = _parse_sina(_http("https://hq.sinajs.cn/list=" + codes).decode("gbk", "replace"))
@@ -137,7 +182,8 @@ def _fetch_market():
         items.append({"name": name, "cat": cat,
                       "price": d["price"] if d else None,
                       "pct": d.get("pct") if d else None,
-                      "time": None})
+                      "time": None,
+                      "state": _state_from_hms(d.get("hms")) if d else None})
 
     # 韩国指数暂无稳定免费源——留空位、不编造
     items.append({"name": "韩KOSPI", "cat": "kr", "price": None, "pct": None, "time": None})
@@ -172,7 +218,7 @@ def _fetch_weather():
     url = ("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s"
            "&current=temperature_2m,relative_humidity_2m,weather_code"
            "&daily=weather_code,temperature_2m_max,temperature_2m_min"
-           "&forecast_days=5&timezone=Asia%%2FShanghai" % (loc["lat"], loc["lon"]))
+           "&forecast_days=6&timezone=Asia%%2FShanghai" % (loc["lat"], loc["lon"]))
     try:
         d = json.loads(_http(url, timeout=12).decode())
         cur = d.get("current", {})
@@ -183,7 +229,7 @@ def _fetch_weather():
         codes = daily.get("weather_code") or []
         hi = daily.get("temperature_2m_max") or []
         lo = daily.get("temperature_2m_min") or []
-        for i, t in enumerate(times[:5]):
+        for i, t in enumerate(times[:6]):
             # 日期显示 周几
             try:
                 import datetime

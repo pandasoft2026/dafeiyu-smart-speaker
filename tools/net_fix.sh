@@ -4,11 +4,7 @@ ip route
 
 echo ""
 echo "===== 添加默认路由 ====="
-<<<<<<< HEAD
-ip route add default via ${PC_IP:-192.168.1.2} dev wlan0 2>&1
-=======
 ip route add default via 192.168.137.1 dev wlan0 2>&1
->>>>>>> 83ddf2c (feat: 流式ASR + Paraformer二次解码 + KWS唤醒词 + 低开销微浮动画)
 echo "result=$?"
 
 echo ""

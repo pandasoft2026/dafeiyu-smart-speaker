@@ -35,6 +35,8 @@ DEFAULTS = {
         "gate_floor": 800,             # 唤醒开闸门限
         "silence_sec": 0.45,           # 判停静音时长
         "wake_timeout_sec": 4.0,       # 开闸最长时长（防误唤醒）
+        "paraformer_enabled": True,    # Paraformer 二次解码开关（跑不动会自动熔断）
+        "paraformer_wait_sec": 1.5,    # 每轮最多等它多久，超时先用 CTC 结果
     },
     # ---- TTS ----
     "tts": {
@@ -52,6 +54,7 @@ DEFAULTS = {
     "ui": {
         "animation": False,            # 动效开关（这台设备默认关闭）
         "idle_off_sec": 600,           # 息屏时间
+        "auto_off": True,              # 自动息屏开关
         "brightness_adj": -0.5,        # 亮度微调
         "font_scale": 1.0,             # 字号缩放
         "greeting": "你好呀，我是大肥鱼～点下面的麦克风，跟我说句话吧！",
