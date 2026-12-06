@@ -100,10 +100,10 @@ def _parse_day(s):
         cur = _now().tm_wday
         delta = (target - cur) % 7
         if m.group(1):
-            # 「下周X」= 下一周的 X：本周的 X 已过就顺延一周。
-            # 只有 delta==0（今天恰好是 X）才加 7；其余 delta 已指向下周的 X。
-            if not delta:
-                delta = 7
+            # 「下周X」永远指下一周的 X。delta 是「本周内到 X 的天数」(0~6)，
+            # 所以一律再加 7。旧代码只在 delta==0 时加 7，导致周日说
+            # 「下周一」被算成明天(1 天)，实际应是 8 天后。
+            delta += 7
         return delta
     m = re.search(r"(\d{1,2})[月/](\d{1,2})[号日]?", s)
     if m:
@@ -161,7 +161,8 @@ def handle(text):
     if not t:
         return None
     # 打开界面（优先，避免被当成设置指令）
-    if re.search(r"(打开|看看|查看|显示).*(闹钟|闹铃)", t):
+    # 12-06 SAPI 回环实测「查看闹钟」被听成「查看到中」，补同音容错
+    if re.search(r"(打开|看看|查看|显示|查到).*(闹钟|闹铃|到中|稻钟|闹中|囊中)", t):
         r = card("alarm"); r["answer"] = "闹钟在这儿啦，都给你列好了～"; return r
     if re.search(r"(打开|看看|查看|显示).*(备忘|便签|记事)", t):
         r = card("note"); r["answer"] = "你的备忘录，都记着呢～"; return r
@@ -174,8 +175,17 @@ def handle(text):
     # 设置日程：有「日程/安排」且有日期或时间
     if re.search(r"(日程|安排)", t) and (_parse_day(t) is not None or _parse_time(t) is not None):
         return _set_event(t)
-    # 设置备忘录：有「记/备忘/提醒我」且不是闹钟时间
-    if re.search(r"(备忘|记一下|记住|记下|便签)", t):
+    # 自然语言日程：「明天下午2点开会」「后天去成都出差」没有「日程」字样，
+    # 但有明确未来日期且不是疑问句。排除疑问词，避免把「今天天气怎么样」
+    # 「明天会下雨吗」这类问答误判成日程。
+    _question = re.search(r"(吗|呢|么|多少|为什么|怎样|怎么样|如何|是不是|能不能|好不好)", t)
+    _future = re.search(r"(明天|明早|后天|大后天|下周[一二三四五六日天]|周[一二三四五六日天])", t)
+    _vague = re.search(r"(天气|温度|气温|下雨|降雨|行情|股价|新闻|几点了|现在几点)", t)
+    if _future and not _question and not _vague and len(t) >= 5:
+        return _set_event(t)
+    # 设置备忘录：有「记/备忘/提醒我」且不是闹钟时间。
+    # 12-06 SAPI 回环实测「记一下」被识别成「计一下」，同音字容错补上。
+    if re.search(r"(备忘|备望|记一下|计一下|进一下|记住|记下|计下|记到|计到|便签|便笺)", t):
         return _set_note(t)
     return None
 
@@ -189,9 +199,9 @@ def _set_alarm(t):
         # 没说哪天：若时间已过则明天，否则今天
         t0 = _now()
         off = 0 if (hm[0], hm[1]) > (t0.tm_hour, t0.tm_min) else 1
-    content = _strip_cmd(t, ["设置", "设定", "定", "设", "个", "闹钟", "闹铃", "提醒",
-                              "明天", "明早", "后天", "今天", "早上", "上午", "下午",
-                              "晚上", "点", "半", "分", "的"])
+    content = _strip_cmd(t, ["设置", "设定", "定", "设", "个", "来个", "来", "一下",
+                              "闹钟", "闹铃", "提醒", "明天", "明早", "后天", "今天",
+                              "早上", "上午", "下午", "晚上", "点", "半", "分", "的"])
     content = re.sub(r"[零〇一二两三四五六七八九十\d]+", "", content).strip("，,。 ")
     if not content:
         content = "起床" if hm[0] < 9 else "提醒"
@@ -208,8 +218,9 @@ def _set_alarm(t):
 
 
 def _set_note(t):
-    content = _strip_cmd(t, ["设置", "设", "备忘", "备忘录", "记一下", "记住", "记下",
-                              "便签", "添加", "帮我", "一下", "的"])
+    content = _strip_cmd(t, ["设置", "设", "备忘", "备忘录", "记一下", "计一下", "进一下",
+                              "记住", "记下", "计下", "记到", "计到", "便签", "便笺",
+                              "添加", "帮我", "一下", "的"])
     if not content:
         return {"type": "say", "answer": "要记什么呀？说清楚点我帮你记上～"}
     with _lock:
@@ -228,8 +239,10 @@ def _set_event(t):
     if off is None and hm is None:
         return None
     content = _strip_cmd(t, ["设置", "设", "添加", "日程", "安排", "计划", "帮我",
-                              "明天", "后天", "今天", "下周", "本周", "周末",
-                              "早上", "上午", "下午", "晚上", "点", "半", "分", "的"])
+                              "来个", "来", "一下", "明天", "后天", "今天", "下周",
+                              "本周", "周末", "周一", "周二", "周三", "周四", "周五",
+                              "周六", "周日", "早上", "上午", "下午", "晚上", "点",
+                              "半", "分", "的"])
     content = re.sub(r"[零〇一二两三四五六七八九十\d]+", "", content).strip("，,。 ")
     if not content:
         content = "待办"

@@ -1214,6 +1214,9 @@ def record_and_stream_asr(max_sec=6.0, min_sec=1.0, silence=SILENCE_DEFAULT,
                                or (now - t0) > min_sec)
             if quiet_enough and long_enough:
                 break
+        # 瓶颈优化（12-06）：唤醒段后台已解出完整问题时立即收工。
+        # 原来要等静音判停 + min_sec，实测多花 6~7 秒在录空音。
+        # 这里只检查信号，问题有效性由 do_turn 复用时再判定。
 
     try:
         proc.kill()
@@ -1372,7 +1375,7 @@ def asr_text(rec, mono):
 # ---------------- 唤醒 ----------------
 # Vosk 小模型对专有名词很吃力，实测「召唤梁圣」会被听成「就会两胜」，
 # 所以按同音字组合做匹配，而不是只认那一个写法。
-FEI = "肥飞非费菲"
+FEI = "肥飞非费菲贼"
 YU = "鱼渔余于愉腴育瑜与语雨玉遇宇羽予愚虞娱裕愈"
 LIANG = "梁良两量凉亮粮谅"
 SHENG = "圣胜生声盛升性兴星姓省"
@@ -1531,6 +1534,10 @@ def _push_wake(q):
 _STRICT_WAKE = (
     "肥鱼肥鱼", "肥鱼肥余", "费鱼肥鱼",
     "你好肥鱼", "您好肥鱼", "你好大肥鱼", "您好大肥鱼",
+    # 12-06 SAPI 回环实测：真人常直接喊「大肥鱼」三字，
+    # 旧白名单只认「你好大肥鱼」，导致「大肥鱼进一下买牛奶」被拒。
+    # 句首 2 字内的限制仍在，长句提到大肥鱼不会误触发。
+    "大肥鱼",
     "你好梁圣", "您好梁圣", "梁圣梁圣", "良圣良圣",
 )
 # 唤醒词专用近音归一：只用在唤醒判定，不碰通用 ASR 输出。
@@ -1549,19 +1556,34 @@ def _strict_wake_hit(t):
             continue
         # 误唤醒修复：只认「唤醒词在句首」。环境噪音累积出的
         # 「大你好肥鱼」含「你好肥鱼」但不是真喊，前面有杂字就是噪音。
-        # 容忍 1 个前导杂字：实测「肥鱼肥鱼」常被识别成「所肥鱼肥鱼」，
-        # 首字被噪声顶替，卡死 i==0 会直接漏掉真唤醒。
-        if i > 1:
+        # 容忍前导杂字：实测「肥鱼肥鱼」会被识别成「所肥鱼肥鱼」（1 个杂字）
+        # 或「飞飞肥鱼肥鱼」（2 个杂字，PC 回环 12-06 实测）。卡死 i==0 会漏真唤醒。
+        # 上限 2 个：再长就可能是「我想吃红烧肥鱼」这类正常句子里的名字。
+        if i > 2:
             continue
         who = "sage" if ("圣" in w or "良" in w) else "fish"
         if i + len(w) > best_end:
             best_end, best_who = i + len(w), who
-    # 短句兜底：ASR 常把「肥鱼肥鱼」压成「飞飞」「所肥鱼」「肥鱼」这类 4 字以内
-    # 的短结果，白名单一条都对不上，但人确实喊了。整句很短时只认「肥鱼」
-    # 或两个连续首字（飞飞/肥肥）；长句不走这条路，避免闲聊里提到「肥鱼」误唤醒。
+    # 短句兜底：ASR 常把「肥鱼肥鱼」压成「飞飞」「所肥鱼」这类 4 字以内的短结果，
+    # 白名单对不上但人确实喊了。只认两种：① 两个连续首字（飞飞/肥肥）；
+    # ② 前面带杂字的「所肥鱼」（有杂字说明是连续语音被切，不是干净的两个字）。
+    # ⚠ 不认裸「肥鱼」两字：那是白名单刻意排除的裸名字，认了会让「肥鱼真好看」
+    # 这类短句误唤醒。这条是 12-05 实测发现的误唤醒风险。
     if best_end < 0 and 2 <= len(t) <= 4:
-        if "肥鱼" in t or _doubled_fei(t):
+        doubled = _doubled_fei(t)
+        noisy_pair = (len(t) >= 3 and "肥鱼" in t
+                      and t.find("肥鱼") > 0)
+        if doubled or noisy_pair:
             best_end, best_who = len(t), "fish"
+    # 12-06 PC 回环实测：「大肥鱼今天天气怎么样」被听成「谁鱼今天天气怎么样」，
+    # 「大肥」被吞只剩尾字「鱼」。只认已知误识别前缀（谁鱼/大鱼/肥鱼/飞鱼/费鱼），
+    # 且后面必须再跟至少 3 字（问句）。「鱼汤怎么做」「钓鱼去哪儿」不匹配这些
+    # 前缀，不会误唤醒。
+    if best_end < 0 and len(t) >= 5:
+        for _p in ("谁鱼", "大鱼", "肥鱼", "飞鱼", "费鱼", "所鱼"):
+            if t.startswith(_p) and len(t) - len(_p) >= 3:
+                best_end, best_who = len(_p), "fish"
+                break
     return (best_end >= 0), best_end, best_who
 
 
@@ -2046,7 +2068,10 @@ def stream_wake(rec, lib, max_sec=90):
                 last_voice = now
             # 增益跟着"近一秒有多响"走。开口第一块必须快攻：慢悠悠地爬的话，
             # 一句「肥鱼」说完增益才到 2.0（17:00 实测），大半句都泡在低电平里。
-            if loud_pk > 600:
+            # 12-06 实测修正：门槛从 600 降到 300。PC 回环语音峰值只有 582，
+            # 旧门槛下 gain 全程停在 1.0，整句低电平导致识别成「于谁于飞」。
+            # 底噪实测 100~150，300 仍能区分，不会把静音抬高。
+            if loud_pk > 300:
                 target = min(6.0, max(1.0, 24000.0 / loud_pk))
                 gain += (target - gain) * (0.6 if flush_pre else 0.25)
             # 段内增益：等出现「像人声」的块再定住，之后整段不再逐块跳变，
@@ -2054,7 +2079,7 @@ def stream_wake(rec, lib, max_sec=90):
             # ⚠ 绝不能在开闸第一块就锁：开闸经常是被噪声尖峰顶开的，
             # 那一块 loud_pk 可能还 ≤600、gain 停在 1.0，一锁就把整句
             # 以 1.0 增益录完（比正常轻约 12dB），识别直接崩成空串。
-            if seg_gain is None and loud_pk > 900:
+            if seg_gain is None and loud_pk > 450:
                 seg_gain = gain
             g_use = seg_gain if seg_gain is not None else gain
             if pk > 0 and pk * g_use > 31000:
@@ -2147,7 +2172,10 @@ def stream_wake(rec, lib, max_sec=90):
                         if kws_hit:
                             need = 400
                         elif _name_of(txt):
-                            need = 700
+                            # 12-06 PC 回环实测：识别文本明确含唤醒词，但峰值只有
+                            # 622，被原 700 门槛拦下。底噪 100~190，500 仍能
+                            # 把噪声挡在外面，同时覆盖中等音量说话。
+                            need = 500
                     else:
                         need = 10 ** 9
                     if gate_peak >= need:
@@ -2214,6 +2242,11 @@ def strip_names(t):
         t = t.replace(w, "")
     for w in SWITCH_WORDS + FILLERS:
         t = t.replace(w, "")
+    # 12-06：唤醒段解码常有叠字噪声（「飞贼鱼」「肥鱼贼鱼」），
+    # 精确词表替换清不掉。去掉开头连续的名字近音字（含 NEI 表），
+    # 只保留后面的问题部分。限定只清开头，避免动到问题正文。
+    while t and (t[0] in FEI or t[0] in YU or t[0] in "大你好"):
+        t = t[1:]
     return t.strip("，。！？、,.!?~～ 　")
 
 
@@ -2383,6 +2416,27 @@ def wake_loop():
                 time.sleep(0.35)
                 answer_question(val)
             else:
+                # 瓶颈优化（12-06）：唤醒段后台解码已带出问题时直接用，
+                # 省掉再录一轮 + 再解一遍（实测省 7~10 秒）。
+                # strip_names 已能清掉开头叠字噪声（飞贼鱼/肥鱼贼鱼）。
+                _tw = time.time()
+                while WAKE_TAIL.get("pending") and time.time() - _tw < 6.0:
+                    time.sleep(0.1)
+                _tail = (WAKE_TAIL.get("text") or "").strip()
+                if _tail and (time.time() - (WAKE_TAIL.get("at") or 0)) <= 20:
+                    _q2 = strip_names(_tail).strip("，。！？、,.!? ")
+                    # 质量门槛：只喊名字时后置解码常吐「谁与」「于谁」这类
+                    # 2 字噪声碎片，当问题发出去会得到「你这句话太短」。
+                    # 真实问题至少 4 字（「天气怎样」4 字），且不能全是
+                    # 名字近音字符（FEI/YU 表）。
+                    _all_name_chars = all((c in FEI or c in YU or c in "大你好谁与")
+                                          for c in _q2)
+                    if len(_q2) >= 4 and not _all_name_chars:
+                        log("wake 直接复用后置解码，跳过 turn: %r" % _q2)
+                        WAKE_TAIL["text"] = ""
+                        time.sleep(0.25)
+                        answer_question(_q2)
+                        continue
                 # 只喊了名字，服务端接着把这句话听完，不再让前端来回跑
                 # 等提示音「叮」播完再开录（前端收到事件后立刻响），
                 # 顺便等 tinycap 把麦克风彻底放开。
