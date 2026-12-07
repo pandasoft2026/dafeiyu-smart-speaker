@@ -91,6 +91,10 @@ WAKE_DEBUG = True
 BUILD = "b1120-78"
 # 实时拾音峰值诊断（给 PC 喇叭回环测试用）：滑动窗口最大值，只观测不改逻辑
 LIVE_PEAK = {"max": 0, "at": 0.0}
+# 唤醒循环维护的底噪估计，共享给 turn 录音做自适应判停门限。
+# 12-07 实测：底噪 300 时用户说话峰值只有 689，被固定 thresh=700 判成
+# 「没说话」，静音判停永不触发，录音录满 8 秒（表现为麦克风一直红）。
+NOISE_FLOOR = [300.0]
 # 开闸门限：默认 800（真人对着喊 peak 2000+）。PC 喇叭回环测试时可临时调低，
 # 测完必须恢复——这是诊断旋钮，不是生产默认值。
 WAKE_GATE_FLOOR = [float(_cfg("asr", "gate_floor", 800))]
@@ -1136,6 +1140,13 @@ def record_and_stream_asr(max_sec=6.0, min_sec=1.0, silence=SILENCE_DEFAULT,
     if proc is None:
         log("record+stream: 麦克风始终占不到，本轮放弃")
         return None, array.array("h"), 4
+    # 自适应判停门限：固定 700 在底噪 300 的环境下高于用户说话峰值（实测 689），
+    # 会被判成没说话、录满 max_sec。按底噪放大 1.5 倍取门限，下限 400。
+    thr_use = max(400, NOISE_FLOOR[0] * 1.5)
+    if thr_use != thresh:
+        log("record+stream: 判停门限 %.0f -> %.0f（底噪 %.0f）"
+            % (thresh, thr_use, NOISE_FLOOR[0]))
+    thresh = thr_use
     # 连接流式 ASR
     sock = stream_asr_connect()
     t0 = time.time()
@@ -1214,9 +1225,12 @@ def record_and_stream_asr(max_sec=6.0, min_sec=1.0, silence=SILENCE_DEFAULT,
                                or (now - t0) > min_sec)
             if quiet_enough and long_enough:
                 break
-        # 瓶颈优化（12-06）：唤醒段后台已解出完整问题时立即收工。
-        # 原来要等静音判停 + min_sec，实测多花 6~7 秒在录空音。
-        # 这里只检查信号，问题有效性由 do_turn 复用时再判定。
+        else:
+            # 一直没检测到语音（pk 从未超门限）：最多等 4 秒就收工。
+            # 旧逻辑录满 max_sec=7 秒，用户看到的就是「麦克风一直红」。
+            if (now - t0) > 4.0:
+                log("record+stream: 4 秒内无人声，提前收工")
+                break
 
     try:
         proc.kill()
@@ -2032,6 +2046,9 @@ def stream_wake(rec, lib, max_sec=90):
                 elif rpk < nf * 2.5:
                     nf += (rpk - nf) * 0.02
                 thr = GATE_FLOOR if nf * 2.2 < GATE_FLOOR else nf * 2.2
+                # 把底噪估计同步出去，供 turn 录音算自适应判停门限
+                if nf > 0:
+                    NOISE_FLOOR[0] = nf
                 if WAKE_DEBUG:
                     if rpk > mx:
                         mx = rpk
