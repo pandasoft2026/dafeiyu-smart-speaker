@@ -2097,7 +2097,11 @@ def stream_wake(rec, lib, max_sec=90):
             # 12-06 实测修正：门槛从 600 降到 300。PC 回环语音峰值只有 582，
             # 旧门槛下 gain 全程停在 1.0，整句低电平导致识别成「于谁于飞」。
             # 底噪实测 100~150，300 仍能区分，不会把静音抬高。
-            if loud_pk > 300:
+            # 12-07 回归修复：12-06 为兼容 PC 回环（峰值 582）把门槛从 600
+            # 降到 300，但现场底噪 230~300 时，300 会把底噪本身也放大 6 倍
+            # （300→1800），人声 742 放大后 4452，信噪比反而更差、识别成空。
+            # 恢复 600：底噪不放大，人声仍放大，信噪比显著改善。
+            if loud_pk > 600:
                 target = min(6.0, max(1.0, 24000.0 / loud_pk))
                 gain += (target - gain) * (0.6 if flush_pre else 0.25)
             # 段内增益：等出现「像人声」的块再定住，之后整段不再逐块跳变，
@@ -2194,7 +2198,10 @@ def stream_wake(rec, lib, max_sec=90):
                     # 正常音量喊「肥鱼肥鱼」峰值只有 903，被 1200 拦下，
                     # 用户看到的就是「喊了没反应」。KWS 命中最可靠，放宽到 400。
                     if txt and 2 <= len(txt) <= 40:
-                        need = 1200
+                        # 12-07 回归修复：原 1200 太苛刻。现场底噪 230~300 时，
+                        # 正常音量说话峰值常在 800~1100，被 1200 直接拦掉，
+                        # 表现为「说了完全没反应」。降到 900，仍高于底噪 3 倍。
+                        need = 900
                         if kws_hit:
                             need = 400
                         elif _name_of(txt):
@@ -2207,7 +2214,7 @@ def stream_wake(rec, lib, max_sec=90):
                     if gate_peak >= need:
                         rr = handle_wake_text(txt)
                         # 唤醒词被 ASR 吞掉、但问题完整时直接作答（见 _looks_like_question 注释）
-                        if not rr and gate_peak >= 1000 and _looks_like_question(txt):
+                        if not rr and gate_peak >= 850 and _looks_like_question(txt):
                             log("wake 无唤醒词但问题完整，直接作答: %r" % txt)
                             rr = _push_wake(txt)
                         if rr:
