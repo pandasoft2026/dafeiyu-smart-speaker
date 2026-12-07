@@ -1598,6 +1598,21 @@ def _strict_wake_hit(t):
     return (best_end >= 0), best_end, best_who
 
 
+# 12-07 实测：底噪 260~300 时，「肥鱼肥鱼，成都明天的天气」整段解码
+# 只剩「成都明天的天气」，唤醒词被 ASR 完全跳过，导致判定为「没喊名字」。
+# 这类情况问题本身很完整，直接作答比要求重喊更符合用户预期。
+_QUESTION_HINTS = ("天气", "几点", "多少", "多久", "怎样", "怎么样", "什么",
+                   "为什么", "如何", "哪里", "是谁", "上映", "价格", "新闻",
+                   "行情", "股价", "温度", "气温", "限行", "汇率", "几点钟")
+
+
+def _looks_like_question(t):
+    """没有唤醒词，但整句像一个人完整提出的问题。"""
+    if not t or len(t) < 4:
+        return False
+    return any(h in t for h in _QUESTION_HINTS)
+
+
 def classify_wake(t):
     """纯判定（无副作用）：返回 (动作, 人设, 问题)。
     动作: 'mode' 切人设 / 'ask' 唤醒拾音 / 'reject' 不理会。
@@ -2191,6 +2206,10 @@ def stream_wake(rec, lib, max_sec=90):
                         need = 10 ** 9
                     if gate_peak >= need:
                         rr = handle_wake_text(txt)
+                        # 唤醒词被 ASR 吞掉、但问题完整时直接作答（见 _looks_like_question 注释）
+                        if not rr and gate_peak >= 1000 and _looks_like_question(txt):
+                            log("wake 无唤醒词但问题完整，直接作答: %r" % txt)
+                            rr = _push_wake(txt)
                         if rr:
                             result = rr
                             try:
