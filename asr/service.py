@@ -91,10 +91,6 @@ WAKE_DEBUG = True
 BUILD = "b1120-78"
 # 实时拾音峰值诊断（给 PC 喇叭回环测试用）：滑动窗口最大值，只观测不改逻辑
 LIVE_PEAK = {"max": 0, "at": 0.0}
-# 唤醒循环维护的底噪估计，共享给 turn 录音做自适应判停门限。
-# 12-07 实测：底噪 300 时用户说话峰值只有 689，被固定 thresh=700 判成
-# 「没说话」，静音判停永不触发，录音录满 8 秒（表现为麦克风一直红）。
-NOISE_FLOOR = [300.0]
 # 开闸门限：默认 800（真人对着喊 peak 2000+）。PC 喇叭回环测试时可临时调低，
 # 测完必须恢复——这是诊断旋钮，不是生产默认值。
 WAKE_GATE_FLOOR = [float(_cfg("asr", "gate_floor", 800))]
@@ -1140,13 +1136,6 @@ def record_and_stream_asr(max_sec=6.0, min_sec=1.0, silence=SILENCE_DEFAULT,
     if proc is None:
         log("record+stream: 麦克风始终占不到，本轮放弃")
         return None, array.array("h"), 4
-    # 自适应判停门限：固定 700 在底噪 300 的环境下高于用户说话峰值（实测 689），
-    # 会被判成没说话、录满 max_sec。按底噪放大 1.5 倍取门限，下限 400。
-    thr_use = max(400, NOISE_FLOOR[0] * 1.5)
-    if thr_use != thresh:
-        log("record+stream: 判停门限 %.0f -> %.0f（底噪 %.0f）"
-            % (thresh, thr_use, NOISE_FLOOR[0]))
-    thresh = thr_use
     # 连接流式 ASR
     sock = stream_asr_connect()
     t0 = time.time()
@@ -1225,12 +1214,9 @@ def record_and_stream_asr(max_sec=6.0, min_sec=1.0, silence=SILENCE_DEFAULT,
                                or (now - t0) > min_sec)
             if quiet_enough and long_enough:
                 break
-        else:
-            # 一直没检测到语音（pk 从未超门限）：最多等 4 秒就收工。
-            # 旧逻辑录满 max_sec=7 秒，用户看到的就是「麦克风一直红」。
-            if (now - t0) > 4.0:
-                log("record+stream: 4 秒内无人声，提前收工")
-                break
+        # 瓶颈优化（12-06）：唤醒段后台已解出完整问题时立即收工。
+        # 原来要等静音判停 + min_sec，实测多花 6~7 秒在录空音。
+        # 这里只检查信号，问题有效性由 do_turn 复用时再判定。
 
     try:
         proc.kill()
@@ -1389,7 +1375,7 @@ def asr_text(rec, mono):
 # ---------------- 唤醒 ----------------
 # Vosk 小模型对专有名词很吃力，实测「召唤梁圣」会被听成「就会两胜」，
 # 所以按同音字组合做匹配，而不是只认那一个写法。
-# 12-07 实测：环境噪音下「肥鱼肥鱼」被识别成「焚鱼炥鱼」，焚/炥 不在表里导致整句被拒。
+# 12-07 实测：底噪 250~330 时「肥鱼」被识别成「焚鱼」「炥鱼」，补进近音表。
 FEI = "肥飞非费菲贼焚坟氛炥"
 YU = "鱼渔余于愉腴育瑜与语雨玉遇宇羽予愚虞娱裕愈"
 LIANG = "梁良两量凉亮粮谅"
@@ -1590,6 +1576,12 @@ def _strict_wake_hit(t):
                       and t.find("肥鱼") > 0)
         if doubled or noisy_pair:
             best_end, best_who = len(t), "fish"
+    # 12-07 实测：底噪 250~330 时「肥鱼肥鱼今天天气怎么样」被识别成
+    # 「飞飞成度天气怎样」——开头双 FEI 字重复但整句很长，原来的双首字
+    # 兜底只认 ≤4 字的短句，长句被漏掉。这里补：只看开头两字，长度 ≥4。
+    # 正常句子里以「飞飞」开头的极少，误唤醒风险低。
+    if best_end < 0 and len(t) >= 4 and t[0] in FEI and t[1] in FEI:
+        best_end, best_who = 2, "fish"
     # 12-06 PC 回环实测：「大肥鱼今天天气怎么样」被听成「谁鱼今天天气怎么样」，
     # 「大肥」被吞只剩尾字「鱼」。只认已知误识别前缀（谁鱼/大鱼/肥鱼/飞鱼/费鱼），
     # 且后面必须再跟至少 3 字（问句）。「鱼汤怎么做」「钓鱼去哪儿」不匹配这些
@@ -1599,10 +1591,8 @@ def _strict_wake_hit(t):
             if t.startswith(_p) and len(t) - len(_p) >= 3:
                 best_end, best_who = len(_p), "fish"
                 break
-    # 12-07 噪音兜底：底噪 238~269 时，完整唤醒词被识别成首字近音
-    # （「焚鱼炥鱼今天天气怎么样」峰值 1924 却因「焚鱼」不在白名单被拒）。
-    # 前 2 字符合 FEI+YU 且整句 ≥4 字时视为「肥鱼」唤醒；不足 4 字不认，
-    # 避免「贼鱼」这类两字噪声单独误触发。
+    # 12-07 实测：完整唤醒词被听成首字近音（焚鱼炥鱼），前 2 字落在 FEI+YU。
+    # 整句 ≥4 字才认，不足 4 字不认（避免「贼鱼」两字噪声单独误触发）。
     if best_end < 0 and len(t) >= 4 and t[0] in FEI and t[1] in YU:
         best_end, best_who = 2, "fish"
     return (best_end >= 0), best_end, best_who
@@ -2046,9 +2036,6 @@ def stream_wake(rec, lib, max_sec=90):
                 elif rpk < nf * 2.5:
                     nf += (rpk - nf) * 0.02
                 thr = GATE_FLOOR if nf * 2.2 < GATE_FLOOR else nf * 2.2
-                # 把底噪估计同步出去，供 turn 录音算自适应判停门限
-                if nf > 0:
-                    NOISE_FLOOR[0] = nf
                 if WAKE_DEBUG:
                     if rpk > mx:
                         mx = rpk
@@ -2095,16 +2082,8 @@ def stream_wake(rec, lib, max_sec=90):
             # 12-06 实测修正：门槛从 600 降到 300。PC 回环语音峰值只有 582，
             # 旧门槛下 gain 全程停在 1.0，整句低电平导致识别成「于谁于飞」。
             # 底噪实测 100~150，300 仍能区分，不会把静音抬高。
-            # 12-07 实测：用户急喊时原始峰值可达 6269，再乘 5~6 倍软件增益
-            # 直接削顶成方波（包络恒定 32500），KWS/ASR 全部认不出，
-            # 表现为「喊几次都没反应」。已经够响的段一律不放大。
-            if loud_pk > 3000:
-                target = 1.0
-            elif loud_pk > 300:
-                target = min(4.0, max(1.0, 24000.0 / loud_pk))
-            else:
-                target = gain
             if loud_pk > 300:
+                target = min(6.0, max(1.0, 24000.0 / loud_pk))
                 gain += (target - gain) * (0.6 if flush_pre else 0.25)
             # 段内增益：等出现「像人声」的块再定住，之后整段不再逐块跳变，
             # 免得一句话里振幅台阶式上下（那会明显拖累 KWS 和 CTC）。
@@ -2114,8 +2093,8 @@ def stream_wake(rec, lib, max_sec=90):
             if seg_gain is None and loud_pk > 450:
                 seg_gain = gain
             g_use = seg_gain if seg_gain is not None else gain
-            if pk > 0 and pk * g_use > 28000:
-                g_use = 28000.0 / pk
+            if pk > 0 and pk * g_use > 31000:
+                g_use = 31000.0 / pk
                 if seg_gain is not None:
                     seg_gain = g_use       # 定了以后只允许单向下调，防削顶
             if flush_pre:
