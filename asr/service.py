@@ -1375,7 +1375,8 @@ def asr_text(rec, mono):
 # ---------------- 唤醒 ----------------
 # Vosk 小模型对专有名词很吃力，实测「召唤梁圣」会被听成「就会两胜」，
 # 所以按同音字组合做匹配，而不是只认那一个写法。
-FEI = "肥飞非费菲贼"
+# 12-07 实测：环境噪音下「肥鱼肥鱼」被识别成「焚鱼炥鱼」，焚/炥 不在表里导致整句被拒。
+FEI = "肥飞非费菲贼焚坟氛炥"
 YU = "鱼渔余于愉腴育瑜与语雨玉遇宇羽予愚虞娱裕愈"
 LIANG = "梁良两量凉亮粮谅"
 SHENG = "圣胜生声盛升性兴星姓省"
@@ -1584,6 +1585,12 @@ def _strict_wake_hit(t):
             if t.startswith(_p) and len(t) - len(_p) >= 3:
                 best_end, best_who = len(_p), "fish"
                 break
+    # 12-07 噪音兜底：底噪 238~269 时，完整唤醒词被识别成首字近音
+    # （「焚鱼炥鱼今天天气怎么样」峰值 1924 却因「焚鱼」不在白名单被拒）。
+    # 前 2 字符合 FEI+YU 且整句 ≥4 字时视为「肥鱼」唤醒；不足 4 字不认，
+    # 避免「贼鱼」这类两字噪声单独误触发。
+    if best_end < 0 and len(t) >= 4 and t[0] in FEI and t[1] in YU:
+        best_end, best_who = 2, "fish"
     return (best_end >= 0), best_end, best_who
 
 

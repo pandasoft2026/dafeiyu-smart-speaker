@@ -270,6 +270,13 @@
     max-width:calc(100% - 58px); padding:13px 18px; border-radius:18px; font-size:20px; line-height:1.5;
     font-weight:700; word-break:break-word; white-space:pre-wrap;
   }
+  /* 气泡下方的发出时间：紧贴、小字、精确到秒。
+     用 flex column 包一层，Chrome 61 不支持 gap，间距靠 margin-top。 */
+  .row .col { display:flex; flex-direction:column; max-width:calc(100% - 58px); min-width:0; }
+  .row.me .col { align-items:flex-end; }
+  .row .col .bubble { max-width:100%; }
+  .row .ts { font-size:13px; line-height:1; color:#8AA8C2; margin-top:4px;
+             padding:0 6px; font-weight:600; letter-spacing:.5px; }
   .row.ai .bubble {
     background:#fff; color:#153E60; border:1px solid rgba(46,155,240,.16);
     border-top-left-radius:7px; box-shadow:0 10px 24px rgba(46,155,240,.11);
@@ -443,6 +450,7 @@
     border:1px solid rgba(140,190,235,.26); box-shadow:0 14px 30px rgba(0,0,0,.42);
   }
   .sage .row.me .av { display:none; }
+  .sage .row .ts { color:rgba(190,214,236,.66); }
   .sage .row.ai .av { border-radius:50%; box-shadow:0 0 0 1px rgba(216,178,106,.5), 0 6px 16px rgba(0,0,0,.55); }
   .sage .av { box-shadow:0 6px 16px rgba(0,0,0,.55); }
   .sage .typing i { background:#9DBBD6; }
@@ -754,11 +762,19 @@ function trimChat(){
   if (chatHist.length > MAX_ROWS) chatHist = chatHist.slice(-MAX_ROWS);
 }
 
+function two(n){ return (n < 10 ? '0' : '') + n; }
+function hms(){
+  var d = new Date();
+  return two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' '
+       + two(d.getHours()) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds());
+}
+
 function addRow(side, text){
   var row = document.createElement('div');
   row.className = 'row ' + side;
-  row.innerHTML = '<img class="av" src="' + P[mode].av + '"><div class="bubble"></div>';
+  row.innerHTML = '<img class="av" src="' + P[mode].av + '"><div class="col"><div class="bubble"></div><div class="ts"></div></div>';
   row.querySelector('.bubble').textContent = text;
+  row.querySelector('.ts').textContent = hms();
   chat.appendChild(row); scrollDown();
   trimChat();
   return row.querySelector('.bubble');
