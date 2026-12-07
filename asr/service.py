@@ -2095,8 +2095,16 @@ def stream_wake(rec, lib, max_sec=90):
             # 12-06 实测修正：门槛从 600 降到 300。PC 回环语音峰值只有 582，
             # 旧门槛下 gain 全程停在 1.0，整句低电平导致识别成「于谁于飞」。
             # 底噪实测 100~150，300 仍能区分，不会把静音抬高。
+            # 12-07 实测：用户急喊时原始峰值可达 6269，再乘 5~6 倍软件增益
+            # 直接削顶成方波（包络恒定 32500），KWS/ASR 全部认不出，
+            # 表现为「喊几次都没反应」。已经够响的段一律不放大。
+            if loud_pk > 3000:
+                target = 1.0
+            elif loud_pk > 300:
+                target = min(4.0, max(1.0, 24000.0 / loud_pk))
+            else:
+                target = gain
             if loud_pk > 300:
-                target = min(6.0, max(1.0, 24000.0 / loud_pk))
                 gain += (target - gain) * (0.6 if flush_pre else 0.25)
             # 段内增益：等出现「像人声」的块再定住，之后整段不再逐块跳变，
             # 免得一句话里振幅台阶式上下（那会明显拖累 KWS 和 CTC）。
@@ -2106,8 +2114,8 @@ def stream_wake(rec, lib, max_sec=90):
             if seg_gain is None and loud_pk > 450:
                 seg_gain = gain
             g_use = seg_gain if seg_gain is not None else gain
-            if pk > 0 and pk * g_use > 31000:
-                g_use = 31000.0 / pk
+            if pk > 0 and pk * g_use > 28000:
+                g_use = 28000.0 / pk
                 if seg_gain is not None:
                     seg_gain = g_use       # 定了以后只允许单向下调，防削顶
             if flush_pre:
