@@ -143,7 +143,7 @@ public class SherpaASRService {
                     }
                     // 预创建 KWS 唤醒词检测器
                     try {
-                        if (new File(KWS_DIR + "/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx").exists()) {
+                        if (new File(kwsDir() + "/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx").exists()) {
                             kws = createKws();
                             Log.i(TAG, "KWS 预创建完成");
                         } else {
@@ -554,8 +554,33 @@ public class SherpaASRService {
         }
     }
 
-    private static final String KWS_DIR =
+    private static final String KWS_DIR_OLD =
         "/data/local/tmp/sherpa/models/sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01";
+    private static final String KWS_DIR_NEW =
+        "/data/local/tmp/sherpa/models/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20";
+    private static final String KWS_SWITCH =
+        "/data/local/tmp/sherpa/kws_active.txt";
+
+    /** 当前生效的 KWS 模型目录：配置文件写 new 用新模型，其余一律旧模型。
+        这样 A/B 切换不需要重编译 APK，出问题改一行文本即可回退。 */
+    private static String kwsDir() {
+        try {
+            java.io.File f = new java.io.File(KWS_SWITCH);
+            if (f.exists()) {
+                byte[] b = new byte[(int) f.length()];
+                java.io.FileInputStream in = new java.io.FileInputStream(f);
+                int n = in.read(b);
+                in.close();
+                String v = new String(b, 0, Math.max(n, 0), "UTF-8").trim();
+                if ("new".equals(v)) {
+                    java.io.File d = new java.io.File(KWS_DIR_NEW);
+                    if (d.exists()) return KWS_DIR_NEW;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return KWS_DIR_OLD;
+    }
 
     /** KWS 唤醒词检测：喂 PCM，返回命中的关键词 */
     private String handleKws(byte[] pcm) {
@@ -601,11 +626,16 @@ public class SherpaASRService {
 
     /** 创建 KWS 唤醒词检测器 */
     private KeywordSpotter createKws() {
-        String encoder = KWS_DIR + "/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx";
-        String decoder = KWS_DIR + "/decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx";
-        String joiner = KWS_DIR + "/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx";
-        String tokens = KWS_DIR + "/tokens.txt";
-        String keywords = KWS_DIR + "/keywords.txt";
+        // 新旧模型文件名不同：旧 epoch-12（decoder 有 int8），
+        // 新 epoch-13（decoder 只有 fp32，encoder/joiner 用 int8）。
+        boolean useNew = kwsDir().equals(KWS_DIR_NEW);
+        String ep = useNew ? "epoch-13" : "epoch-12";
+        String encoder = kwsDir() + "/encoder-" + ep + "-avg-2-chunk-16-left-64.int8.onnx";
+        String decoder = kwsDir() + "/decoder-" + ep + "-avg-2-chunk-16-left-64."
+                + (useNew ? "onnx" : "int8.onnx");
+        String joiner = kwsDir() + "/joiner-" + ep + "-avg-2-chunk-16-left-64.int8.onnx";
+        String tokens = kwsDir() + "/tokens.txt";
+        String keywords = kwsDir() + "/keywords.txt";
         Log.i(TAG, "创建 KWS: encoder=" + new File(encoder).exists()
             + " keywords=" + new File(keywords).exists());
 
@@ -627,7 +657,7 @@ public class SherpaASRService {
                 .setKeywordsFile(keywords)
                 .setKeywordsScore(2.0f)
                 .setKeywordsThreshold(0.25f)
-                .setNumTrailingBlanks(2)
+                .setNumTrailingBlanks(4)
                 .build();
         return new KeywordSpotter(cfg);
     }
