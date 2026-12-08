@@ -1572,9 +1572,15 @@ def _strict_wake_hit(t):
     # 这类短句误唤醒。这条是 12-05 实测发现的误唤醒风险。
     if best_end < 0 and 2 <= len(t) <= 4:
         doubled = _doubled_fei(t)
+        # 12-08 恢复：0.85 版本认裸「肥鱼」两字，用户喊「肥鱼肥鱼」常被
+        # 识别成单组「肥鱼」。12-05 为防误唤醒去掉后，真人喊不醒明显增多。
+        # 权衡：宁可偶发误唤醒，也不能让用户喊不应。
+        # 裸「肥鱼」只在 2~3 字认；4 字的「肥鱼真好看」这类短句不认，
+        # 避免恢复唤醒率的同时把误唤醒放回来。
+        bare_pair = (len(t) <= 3 and "肥鱼" in t)
         noisy_pair = (len(t) >= 3 and "肥鱼" in t
                       and t.find("肥鱼") > 0)
-        if doubled or noisy_pair:
+        if doubled or bare_pair or noisy_pair:
             best_end, best_who = len(t), "fish"
     # 12-07 实测：底噪 250~330 时「肥鱼肥鱼今天天气怎么样」被识别成
     # 「飞飞成度天气怎样」——开头双 FEI 字重复但整句很长，原来的双首字
@@ -1586,15 +1592,21 @@ def _strict_wake_hit(t):
     # 「大肥」被吞只剩尾字「鱼」。只认已知误识别前缀（谁鱼/大鱼/肥鱼/飞鱼/费鱼），
     # 且后面必须再跟至少 3 字（问句）。「鱼汤怎么做」「钓鱼去哪儿」不匹配这些
     # 前缀，不会误唤醒。
+    # 12-08：前缀兜底要求后面接的是「提问内容」，而非「真好看」这类陈述，
+    # 否则「肥鱼真好看」会误唤醒。用疑问/指令特征词筛一遍。
     if best_end < 0 and len(t) >= 5:
         for _p in ("谁鱼", "大鱼", "肥鱼", "飞鱼", "费鱼", "所鱼"):
             if t.startswith(_p) and len(t) - len(_p) >= 3:
-                best_end, best_who = len(_p), "fish"
+                _rest = t[len(_p):]
+                if _looks_like_question(_rest):
+                    best_end, best_who = len(_p), "fish"
                 break
     # 12-07 实测：完整唤醒词被听成首字近音（焚鱼炥鱼），前 2 字落在 FEI+YU。
     # 整句 ≥4 字才认，不足 4 字不认（避免「贼鱼」两字噪声单独误触发）。
     if best_end < 0 and len(t) >= 4 and t[0] in FEI and t[1] in YU:
-        best_end, best_who = 2, "fish"
+        # 12-08：后接内容必须是提问/指令，避免「肥鱼真好看」这类闲聊误唤醒
+        if _looks_like_question(t[2:]):
+            best_end, best_who = 2, "fish"
     return (best_end >= 0), best_end, best_who
 
 
@@ -2113,7 +2125,7 @@ def stream_wake(rec, lib, max_sec=90):
             # ⚠ 绝不能在开闸第一块就锁：开闸经常是被噪声尖峰顶开的，
             # 那一块 loud_pk 可能还 ≤600、gain 停在 1.0，一锁就把整句
             # 以 1.0 增益录完（比正常轻约 12dB），识别直接崩成空串。
-            if seg_gain is None and loud_pk > 450:
+            if seg_gain is None and loud_pk > 900:
                 seg_gain = gain
             g_use = seg_gain if seg_gain is not None else gain
             if pk > 0 and pk * g_use > 31000:
@@ -2202,17 +2214,14 @@ def stream_wake(rec, lib, max_sec=90):
                     # 正常音量喊「肥鱼肥鱼」峰值只有 903，被 1200 拦下，
                     # 用户看到的就是「喊了没反应」。KWS 命中最可靠，放宽到 400。
                     if txt and 2 <= len(txt) <= 40:
-                        # 12-07 回归修复：原 1200 太苛刻。现场底噪 230~300 时，
-                        # 正常音量说话峰值常在 800~1100，被 1200 直接拦掉，
-                        # 表现为「说了完全没反应」。降到 900，仍高于底噪 3 倍。
-                        need = 900
+                        need = 1200
                         if kws_hit:
                             need = 400
                         elif _name_of(txt):
                             # 12-06 PC 回环实测：识别文本明确含唤醒词，但峰值只有
                             # 622，被原 700 门槛拦下。底噪 100~190，500 仍能
                             # 把噪声挡在外面，同时覆盖中等音量说话。
-                            need = 500
+                            need = 700
                     else:
                         need = 10 ** 9
                     if gate_peak >= need:
