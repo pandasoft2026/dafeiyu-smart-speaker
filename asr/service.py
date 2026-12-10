@@ -2122,6 +2122,11 @@ def stream_wake(rec, lib, max_sec=90):
                 seg_gain = None           # 本段增益待定，第一块响度出来后定住
                 gate_t0 = now             # 记开闸时刻，下面限时强制关闸
                 flush_pre = True          # 等这一块的响度算完再补预卷
+                # 12-10：开闸瞬间就推 listening 事件，让前端立刻点亮麦克风。
+                # 原来只在中途判定命中后才推 wake，用户从开口到看见反馈
+                # 要等满 开闸→判停→解码→KWS→判定 全链路（实测 14 秒），
+                # 表现为「反应迟钝、麦克风红得慢」。命中后仍走原 wake 流程。
+                push_event({"type": "listening"})
                 if WAKE_DEBUG:
                     log("wake 开闸 pk=%d nf=%.0f" % (rpk, nf))
 

@@ -1381,6 +1381,17 @@ function ding(){
   } catch (e) { console.log('[dfy] ding err ' + e.message); }
 }
 
+/* 开闸瞬间事件：只点亮麦克风，不启动答题流程。
+   12-10：服务端在开闸时推 listening，命中后再推 wake。
+   这样用户一开口就看到反馈，不必等整条识别链走完。 */
+function onListening(){
+  if (busy) return;
+  startBusy();
+  ding();
+  hero.classList.add('listening');
+  setStatus('<span class="wave"><span></span><span></span><span></span><span></span><span></span></span>在听啦…');
+}
+
 /* 唤醒之后服务端会自己把这句话录完，前端只负责把「在听」亮起来 */
 function onWake(ev){
   // 12-10：即使上一轮还在 busy，也要点亮麦克风给出「在听」反馈。
@@ -1426,7 +1437,8 @@ function poll(){
       var ev = evs[i];
       console.log('[dfy] ev=' + ev.type + ' q=' + (ev.q || '').slice(0, 12) + ' busy=' + busy);
       try {
-        if (ev.type === 'wake') { onWake(ev); }
+        if (ev.type === 'listening') { onListening(); }
+        else if (ev.type === 'wake') { onWake(ev); }
         else if (ev.type === 'heard') { onHeard(ev); }
         else if (ev.type === 'partial') { onPartial(ev); }
         else if (ev.type === 'asr_partial') { onAsrPartial(ev); }
