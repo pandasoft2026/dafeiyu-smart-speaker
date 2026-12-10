@@ -1813,6 +1813,29 @@ def _scale(arr, gain):
     return array.array("h", (max(-32768, min(32767, (v * g) >> 8)) for v in arr)).tobytes()
 
 
+def _cap_peak(pcm, cap=26000):
+    """输出硬限幅：把一段 int16 PCM 的峰值压到 cap 以下。
+
+    12-10 实测：现有削顶保护只按当前块的 pk 计算，但预卷与累积段
+    没有二次校验，软件增益仍能把中等输入推到满幅（峰值 32765、
+    RMS 11649、削顶 1.4%），人声被削成方波后 KWS 无法识别。
+    这里在写入累积缓冲前再做一道校验，保证不会接近满幅。
+    返回 (bytes, 实际缩放系数)，系数<1 表示触发了限幅。
+    """
+    if not pcm:
+        return pcm, 1.0
+    a = array.array("h")
+    a.frombytes(pcm)
+    pk = 0
+    for v in a:
+        av = v if v >= 0 else -v
+        if av > pk:
+            pk = av
+    if pk <= cap:
+        return pcm, 1.0
+    return _scale(a, float(cap) / pk), float(cap) / pk
+
+
 def _wav_hdr(n, ch=4, bits=16):
     ba = ch * bits // 8
     return (b"RIFF" + struct.pack("<I", 36 + n) + b"WAVE" + b"fmt "
@@ -2147,10 +2170,16 @@ def stream_wake(rec, lib, max_sec=90):
                     pa = _mix_raw(b"".join(pre), 4)
                     pre.clear()
                     pm = _scale(pa, g_use) if g_use > 1.05 else pa.tobytes()
+                    pm, _cap_f = _cap_peak(pm)
+                    if _cap_f < 1.0 and seg_gain is not None:
+                        seg_gain *= _cap_f
                     seg.extend(pm)
                     n_gate += len(pm) // 2
                     fed_gate += len(pm) // 2
             mono = _scale(arr, g_use) if g_use > 1.05 else arr.tobytes()
+            mono, _cap_f = _cap_peak(mono)
+            if _cap_f < 1.0 and seg_gain is not None:
+                seg_gain *= _cap_f
             seg.extend(mono)
             n_gate += len(mono) // 2
             fed_gate += len(mono) // 2
@@ -2399,6 +2428,9 @@ def replay_wake(path, chunk_ms=150):
             target = min(6.0, max(1.0, 24000.0 / loud_pk))
             gain += (target - gain) * 0.25
         mono = _scale(arr, gain) if gain > 1.05 else arr.tobytes()
+        mono, _cap_f = _cap_peak(mono)
+        if _cap_f < 1.0:
+            gain *= _cap_f
         seg.extend(mono)
         if pk <= thr * 0.5:
             quiet += chunk_ms / 1000.0
