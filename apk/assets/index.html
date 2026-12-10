@@ -1383,8 +1383,11 @@ function ding(){
 
 /* 唤醒之后服务端会自己把这句话录完，前端只负责把「在听」亮起来 */
 function onWake(ev){
-  if (busy) return;
-  startBusy();
+  // 12-10：即使上一轮还在 busy，也要点亮麦克风给出「在听」反馈。
+  // 旧代码首行 if(busy) return 会把连续唤醒的提示整个丢掉，
+  // 表现为「唤起了但麦克风没变红」。startBusy 只在空闲时调，
+  // 避免重复启动忙碌计时干扰上一轮的收尾。
+  if (!busy) startBusy();
   ding();
   hero.classList.add('listening');
   setStatus('<span class="wave"><span></span><span></span><span></span><span></span><span></span></span>在听啦…');
