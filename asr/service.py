@@ -995,82 +995,64 @@ def _buf_set(sock, buf):
         pass
 
 
-def stream_asr_send_chunk(sock, pcm_bytes):
-    """发一块原始 PCM 到 Java，读一个 chunked 响应块，返回 (partial, done)。
+def _stream_reader(sock, on_partial, state):
+    """后台持续读 Java 的 chunked 响应：partial 实时回调，final 存 state。
 
-    与旧实现的两点差异：
-    1) 收包用 10ms 极短超时：没有 partial 就立刻返回，不再为等它干等 150ms。
-       音频喂入速率由采集轮询决定，因此不会被读得快而超前喂入。
-    2) 残字节按连接保留（_stream_bufs）。旧实现把 buf 存在局部变量里，
-       TCP 把一个 chunk 拆成两包时后半截被直接丢掉，导致 partial 时有时无、
-       final 偶发丢失。
-
-    ⚠ 发送与收包必须用不同超时。socket 的超时是持久的：收包阶段把 socket
-    设成 10ms 后，下一轮 sendall 也会继承这 10ms。Java 忙（解码或被
-    asrLock 挡住）时发送缓冲写满，sendall 就会抛 socket.timeout，
-    若被外层 except 当成「连接已结束」，后半段音频永远发不出去——
-    实测表现就是识别只出前几个字（"高血压的发病" 丢了 "原因是什么"）。
+    12-11 修复「实时文字消失」：旧实现每发一块就同步等 10ms 的响应，
+    而 Java 解码一块（100ms 音频）常超过 10ms，partial 几乎全被超时
+    丢弃——实测快发 0 个 partial、慢发（等 0.5s）6 个。收包与发送解耦：
+    主循环只管发，本线程持续收，partial 一条不落地回调给前端。
     """
-    # 发送：给足超时，绝不因为「发得慢」而误判为流结束
+    sock.settimeout(0.05)
+    buf = b""
+    try:
+        while True:
+            try:
+                data = sock.recv(4096)
+            except _socket.timeout:
+                continue
+            if not data:
+                return
+            buf += data
+            while True:
+                if b"\r\n" not in buf:
+                    break
+                line, rest = buf.split(b"\r\n", 1)
+                try:
+                    size = int((line.strip() or b"0"), 16)
+                except ValueError:
+                    buf = rest
+                    break
+                if size == 0:
+                    return
+                if len(rest) < size + 2:
+                    buf = line + b"\r\n" + rest
+                    break
+                chunk = rest[:size]
+                buf = rest[size + 2:]
+                try:
+                    d = json.loads(chunk.decode())
+                except Exception:
+                    continue
+                if "partial" in d:
+                    if on_partial:
+                        on_partial(d["partial"])
+                elif "final" in d:
+                    state["final"] = d["final"]
+                    return
+    except Exception:
+        pass
+
+
+def stream_asr_send_chunk(sock, pcm_bytes):
+    """发一块原始 PCM（不收响应）。返回 True 表示连接已不可用。"""
     try:
         sock.settimeout(10.0)
         sock.sendall(pcm_bytes)
+        return False
     except Exception as e:
         log("stream_asr_send 失败: %s" % type(e).__name__)
-        return None, False        # 不返回 True，避免调用方提前丢弃连接
-    try:
-        buf = _buf_get(sock) or b""
-        sock.settimeout(0.01)
-        # 读 chunk 大小行
-        while b"\r\n" not in buf:
-            try:
-                data = sock.recv(4096)
-            except _socket.timeout:
-                _buf_set(sock, buf)
-                return None, False
-            if not data:
-                _buf_set(sock, b"")
-                return None, True
-            buf += data
-            if len(buf) > 1048576:          # 防御：对端异常时不无限吃内存
-                _buf_set(sock, b"")
-                return None, True
-        line, rest = buf.split(b"\r\n", 1)
-        try:
-            chunk_size = int(line.strip(), 16)
-        except ValueError:
-            _buf_set(sock, rest)
-            return None, False
-        if chunk_size == 0:
-            _buf_set(sock, rest)
-            return None, True
-        # 读满这个 chunk 的数据 + 尾部 CRLF
-        while len(rest) < chunk_size + 2:
-            try:
-                data = sock.recv(4096)
-            except _socket.timeout:
-                # 未读完，把大小行一起放回去，下次接着读
-                _buf_set(sock, line + b"\r\n" + rest)
-                return None, False
-            if not data:
-                _buf_set(sock, b"")
-                return None, True
-            rest += data
-        chunk_data = rest[:chunk_size]
-        _buf_set(sock, rest[chunk_size + 2:])
-        try:
-            d = json.loads(chunk_data.decode())
-            if "partial" in d:
-                return d["partial"], False
-            if "final" in d:
-                return d["final"], True
-        except Exception:
-            pass
-        return None, False
-    except Exception as e:
-        # 收包异常不当作「流已结束」：否则调用方会丢弃连接，剩下的音频全丢
-        log("stream_asr_recv 异常: %s" % type(e).__name__)
-        return None, False
+        return True
 
 
 def stream_asr_close(sock):
@@ -1147,6 +1129,23 @@ def record_and_stream_asr(max_sec=6.0, min_sec=1.0, silence=SILENCE_DEFAULT,
     pcm_all = array.array("h")
     final_text = ""
     last_partial = ""      # 兜底：final 若被截断，用最后一条 partial 里更长的那个
+    # 12-11：收包移后台线程。旧实现每块同步等 10ms，Java 解码慢于 10ms 时
+    # partial 全丢（实测 0 个），实时文字消失。发送/收包解耦后 partial 逐条到达。
+    final_state = {"final": ""}
+
+    def _on_partial(text):
+        nonlocal last_partial
+        last_partial = text
+        if on_partial:
+            on_partial(text)
+
+    reader = None
+    if sock:
+        reader = threading.Thread(
+            target=_stream_reader,
+            args=(sock, _on_partial, final_state),
+            daemon=True)
+        reader.start()
 
     while time.time() - t0 < max_sec:
         time.sleep(0.06)
@@ -1154,7 +1153,16 @@ def record_and_stream_asr(max_sec=6.0, min_sec=1.0, silence=SILENCE_DEFAULT,
             if proc.poll() is not None:
                 log("record+stream: tinycap 退出 rc=%s" % proc.returncode)
                 if sock:
-                    stream_asr_close(sock)
+                    try:
+                        sock.shutdown(_socket.SHUT_WR)
+                    except Exception:
+                        pass
+                    if reader is not None:
+                        reader.join(timeout=3)
+                    try:
+                        sock.close()
+                    except Exception:
+                        pass
                 return None, array.array("h"), 4
             if time.time() - t0 > 0.9 and not os.path.exists(REC):
                 log("record+stream: 0.9s 内没生成文件")
@@ -1190,15 +1198,11 @@ def record_and_stream_asr(max_sec=6.0, min_sec=1.0, silence=SILENCE_DEFAULT,
         # 流式送 ASR（每 ≥4096 字节 ≈ 32ms 音频送一次）
         # tinycap 用 -c 4 录的是四声道交织 PCM，必须取第 0 声道 arr[0::4]
         # 才能送给 Java sherpa（单声道）。直接送原始字节会四倍膨胀+串音。
+        # 12-11：只发不收，partial 由后台 reader 线程回调。
         if sock and len(arr) > 0:
             mono_chunk = arr[0::4].tobytes()
-            partial, done = stream_asr_send_chunk(sock, mono_chunk)
-            if partial:
-                last_partial = partial
-                if on_partial:
-                    on_partial(partial)
-            if done:
-                sock = None  # Java 端已关闭
+            if stream_asr_send_chunk(sock, mono_chunk):
+                sock = None      # 连接不可用，停止送（reader 线程自行退出）
 
         if pk > thresh:
             if not started:
@@ -1225,15 +1229,27 @@ def record_and_stream_asr(max_sec=6.0, min_sec=1.0, silence=SILENCE_DEFAULT,
         pass
     _wait_file_stable(REC)
 
-    # 收尾：拿 final 结果
+    # 收尾：通知 Java 音频已发完（EOF），等后台 reader 拿 final
+    # 12-11：旧实现同步读 final；现在 reader 线程已持有连接，
+    # shutdown 写端 → Java 补 0.5s 静音冲刷发 final → reader 解析后退出。
     if sock:
-        final_text = fix_text(stream_asr_close(sock))
+        try:
+            sock.shutdown(_socket.SHUT_WR)
+        except Exception:
+            pass
+        if reader is not None:
+            reader.join(timeout=6)
+        final_text = fix_text(final_state.get("final", ""))
         # 兜底：final 明显短于最后一条 partial，说明尾段被吞，取更长的那个
         if len(last_partial) > len(final_text):
             log("stream_asr final 偏短(%d)，改用末条 partial(%d)"
                 % (len(final_text), len(last_partial)))
             final_text = fix_text(last_partial)
         log("stream_asr final: '%s'" % final_text)
+        try:
+            sock.close()
+        except Exception:
+            pass
     else:
         # Java 端已关闭或连接失败，用结果或降级
         if not final_text and len(pcm_all) > 0:
@@ -1981,6 +1997,88 @@ def _vosk_decode_segment(rec, lib, pcm_bytes):
         return ""
 
 
+_gate_decode_lock = threading.Lock()
+
+
+def _gate_decode_body(pcm, gate_peak, gain_used, fed_gate, ring4):
+    """闸关后的整段解码（KWS→sherpa→Vosk 兜底）+ 唤醒判定，跑在后台线程。
+
+    12-11：从主循环移出来。旧实现同步解码要 5~7 秒，主循环停摆期间用户
+    说的话被录进文件又被 off 跳文件末尾丢弃，识别率暴跌的元凶。
+    解码期间主循环继续采样，这段音频留给下一轮 gate。
+    """
+    try:
+        _gate_decode_body(pcm, gate_peak, gain_used, fed_gate, ring4)
+    finally:
+        _gate_decode_lock.release()
+    if kws_kw:
+        # 快路径：只认关键词，立刻唤醒（「叮」不能等）。
+        # 整段里若还带着问题，交给后台线程解，别在这儿阻塞。
+        txt = kws_kw
+        if len(pcm) >= SR * 2:
+            WAKE_TAIL["pending"] = True
+            threading.Thread(target=_decode_wake_tail_async,
+                             args=(pcm,), daemon=True).start()
+    else:
+        txt, dt = _sherpa_decode_pcm(pcm)
+        if txt is None:
+            _lib, _m, rec = _ensure_vosk()
+            txt = _vosk_decode_segment(rec, _lib, pcm)
+            dt = 0.0
+    if WAKE_DEBUG:
+        log("wake 闸关解码 %r (%.1fs 音频, 峰值%d, 增益%.1f%s)"
+            % (txt, fed_gate / float(SR), gate_peak, gain_used,
+               ", KWS命中" if kws_hit else ""))
+    # 诊断：KWS 未命中且音量够大，就把这段留档。
+    if not kws_hit and gate_peak >= 700:
+        try:
+            _raw4 = b"".join(ring4)
+            with open(WAKE_FAIL4, "wb") as _f:
+                _f.write(_wav_hdr(len(_raw4), NCH_REC))
+                _f.write(_raw4)
+        except (OSError, NameError):
+            pass
+        try:
+            with open(WAKE_FAIL, "wb") as _f:
+                _f.write(_wav_hdr(len(pcm), 1))
+                _f.write(pcm)
+            log("wake 未命中段已存 %d 字节 -> %s（峰值 %d, 文本 %r）"
+                % (len(pcm), WAKE_FAIL, gate_peak, txt))
+        except OSError:
+            pass
+    # 唤醒词最长 5 字（你好大肥鱼），喊完连问题一起说也就十几字；
+    # 超过 40 字必是环境闲聊，不认。门槛按证据强弱分档。
+    if txt and 2 <= len(txt) <= 40:
+        need = 1200
+        if kws_hit:
+            need = 400
+        elif _name_of(txt):
+            # 12-06 PC 回环实测：识别文本明确含唤醒词，但峰值只有 622，
+            # 被原 700 门槛拦下。底噪 100~190，500 仍能把噪声挡在外面。
+            need = 700
+    else:
+        need = 10 ** 9
+    rr = False
+    if gate_peak >= need:
+        rr = handle_wake_text(txt)
+        # 唤醒词被 ASR 吞掉、但问题完整时直接作答
+        if not rr and gate_peak >= 850 and _looks_like_question(txt):
+            log("wake 无唤醒词但问题完整，直接作答: %r" % txt)
+            rr = _push_wake(txt)
+        if rr:
+            try:
+                raw = b"".join(ring4)
+                with open(WAKE_PRE, "wb") as f:
+                    f.write(_wav_hdr(len(raw), 4))
+                    f.write(raw)
+            except OSError:
+                pass
+    if not rr:
+        # 开闸推了 listening 点亮麦克风，若这段最终没唤醒，必须推
+        # listening_end 让前端复位，否则 busy 卡死、麦克风一直红。
+        push_event({"type": "listening_end"})
+
+
 def stream_wake(rec, lib, max_sec=90):
     """连续录音 + 能量门控；闸关时整段送 sherpa 识别，命中唤醒词立即返回
 
@@ -2208,95 +2306,26 @@ def stream_wake(rec, lib, max_sec=90):
                     gate = False
                     pcm = bytes(seg)
                     seg.clear()
-                    # KWS 优先：专为唤醒词设计，比通用 ASR 准得多
-                    kws_kw = _kws_try(pcm)
-                    kws_hit = bool(kws_kw)
-                    if kws_kw:
-                        # 快路径：只认关键词，立刻唤醒（「叮」不能等）。
-                        # 整段里若还带着问题，交给后台线程解，别在这儿阻塞。
-                        txt, dt = kws_kw, 0.0
-                        if len(pcm) >= SR * 2:
-                            WAKE_TAIL["pending"] = True
-                            threading.Thread(target=_decode_wake_tail_async,
-                                             args=(pcm,), daemon=True).start()
+                    # 12-11 修复「识别率暴跌、反应迟钝」：旧实现在这儿同步跑
+                    # KWS(≈2.4s)+sherpa(≈4.7s)，主循环停摆 7 秒，期间用户说的话
+                    # 被 tinycap 录进文件，但解码完 off 直接跳到文件末尾——
+                    # 解码期间录下的音频全被当「旧数据」丢弃（用户喊的下一句
+                    # 就在这里面）。实测「召唤梁圣」连喊三次，前两次话被丢、
+                    # 只录到背景人声。解码移后台线程，主循环继续采样，
+                    # off 只推进已消费部分，解码期间录下的音频留给下一段。
+                    if _gate_decode_lock.acquire(blocking=False):
+                        threading.Thread(
+                            target=_gate_decode_worker,
+                            args=(pcm, gate_peak, seg_gain or gain, fed_gate,
+                                  list(ring)),
+                            daemon=True).start()
                     else:
-                        txt, dt = _sherpa_decode_pcm(pcm)
-                        if txt is None:
-                            txt = _vosk_decode_segment(rec, lib, pcm)
-                            dt = 0.0
-                    if WAKE_DEBUG:
-                        log("wake 闸关解码 %r (%.2fs, %.1fs 音频, 峰值%d, 增益%.1f%s)"
-                            % (txt, dt, fed_gate / float(SR), gate_peak,
-                               seg_gain if seg_gain else gain,
-                               ", KWS命中" if kws_hit else ""))
-                    # 诊断：KWS 未命中且音量够大，就把这段留档。
-                    # 之前的条件是「文本为空」才存，但实测更多情况是识别成了
-                    # 别的字（如「所以所」），空文本条件抓不到，等于没证据。
-                    if not kws_hit and gate_peak >= 700:
-                        # 同时存两份：混音后单声道（复现线上输入）+ 四声道原始音
-                        # （用来验证「四路平均 vs 单取某一路」哪种更准）
-                        try:
-                            _raw4 = b"".join(ring)
-                            with open(WAKE_FAIL4, "wb") as _f:
-                                _f.write(_wav_hdr(len(_raw4), NCH_REC))
-                                _f.write(_raw4)
-                        except (OSError, NameError):
-                            pass
-                        try:
-                            with open(WAKE_FAIL, "wb") as _f:
-                                _f.write(_wav_hdr(len(pcm), 1))
-                                _f.write(pcm)
-                            log("wake 未命中段已存 %d 字节 -> %s（峰值 %d, 文本 %r）"
-                                % (len(pcm), WAKE_FAIL, gate_peak, txt))
-                        except OSError:
-                            pass
-                    # 唤醒词最长 5 字（你好大肥鱼），喊完连问题一起说也就
-                    # 十几字；超过 40 字必是环境闲聊，不认。
-                    # 门槛按证据强弱分档：纯靠响度顶开时 1200 防远处电视声误唤醒；
-                    # 但识别文本里已出现名字（含近音）时放宽到 700——实测近距离
-                    # 正常音量喊「肥鱼肥鱼」峰值只有 903，被 1200 拦下，
-                    # 用户看到的就是「喊了没反应」。KWS 命中最可靠，放宽到 400。
-                    if txt and 2 <= len(txt) <= 40:
-                        need = 1200
-                        if kws_hit:
-                            need = 400
-                        elif _name_of(txt):
-                            # 12-06 PC 回环实测：识别文本明确含唤醒词，但峰值只有
-                            # 622，被原 700 门槛拦下。底噪 100~190，500 仍能
-                            # 把噪声挡在外面，同时覆盖中等音量说话。
-                            need = 700
-                    else:
-                        need = 10 ** 9
-                    if gate_peak >= need:
-                        rr = handle_wake_text(txt)
-                        # 唤醒词被 ASR 吞掉、但问题完整时直接作答（见 _looks_like_question 注释）
-                        if not rr and gate_peak >= 850 and _looks_like_question(txt):
-                            log("wake 无唤醒词但问题完整，直接作答: %r" % txt)
-                            rr = _push_wake(txt)
-                        if rr:
-                            result = rr
-                            try:
-                                raw = b"".join(ring)
-                                with open(WAKE_PRE, "wb") as f:
-                                    f.write(_wav_hdr(len(raw), 4))
-                                    f.write(raw)
-                            except OSError:
-                                pass
-                            break
-                    # 12-11：开闸推了 listening 点亮麦克风，若这段最终没唤醒，
-                    # 必须推 listening_end 让前端复位，否则 busy 卡死、麦克风
-                    # 一直红（实测用户反馈）。命中时上面已 break 并推 wake，
-                    # 不会走到这里，所以不影响正常的「在听」等待流程。
-                    push_event({"type": "listening_end"})
-                    # 跳过着识别期间录下的音频，避免旧数据重复进下一段
-                    try:
-                        off = os.path.getsize(path)
-                    except OSError:
-                        pass
+                        # 上一段还在解码：丢这段，避免并发解码把 Java 打爆
+                        log("wake 闸关：上一段仍在解码，本段丢弃")
                     last_dump = 0.0
                     loud_pk = 0
                     if WAKE_DEBUG:
-                        log("wake 关闸")
+                        log("wake 关闸（解码已转后台）")
                     continue
             else:
                 quiet = 0.0
