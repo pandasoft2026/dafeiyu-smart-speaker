@@ -2283,6 +2283,11 @@ def stream_wake(rec, lib, max_sec=90):
                             except OSError:
                                 pass
                             break
+                    # 12-11：开闸推了 listening 点亮麦克风，若这段最终没唤醒，
+                    # 必须推 listening_end 让前端复位，否则 busy 卡死、麦克风
+                    # 一直红（实测用户反馈）。命中时上面已 break 并推 wake，
+                    # 不会走到这里，所以不影响正常的「在听」等待流程。
+                    push_event({"type": "listening_end"})
                     # 跳过着识别期间录下的音频，避免旧数据重复进下一段
                     try:
                         off = os.path.getsize(path)

@@ -1438,6 +1438,8 @@ function poll(){
       console.log('[dfy] ev=' + ev.type + ' q=' + (ev.q || '').slice(0, 12) + ' busy=' + busy);
       try {
         if (ev.type === 'listening') { onListening(); }
+        else if (ev.type === 'listening_end') { idle(); setStatus(''); }
+        else if (ev.type === 'listening_end') { idle(); setStatus(''); }
         else if (ev.type === 'wake') { onWake(ev); }
         else if (ev.type === 'heard') { onHeard(ev); }
         else if (ev.type === 'partial') { onPartial(ev); }
