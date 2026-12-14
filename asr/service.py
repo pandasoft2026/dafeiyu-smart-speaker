@@ -2233,7 +2233,7 @@ def stream_wake(rec, lib, max_sec=90):
                 # 表现为「反应迟钝、麦克风红得慢」。命中后仍走原 wake 流程。
                 # 12-14：噪声开闸（峰 500~800）不再闪红麦克风；
                 # 安静说话时仍会闪；唤醒解码不受影响，反馈按置信度给。
-                if pk >= 1200:
+                if rpk >= 1200:
                     push_event({"type": "listening"})
                 if WAKE_DEBUG:
                     log("wake 开闸 pk=%d nf=%.0f" % (rpk, nf))
