@@ -2006,11 +2006,21 @@ def _gate_decode_body(pcm, gate_peak, gain_used, fed_gate, ring4):
     12-11：从主循环移出来。旧实现同步解码要 5~7 秒，主循环停摆期间用户
     说的话被录进文件又被 off 跳文件末尾丢弃，识别率暴跌的元凶。
     解码期间主循环继续采样，这段音频留给下一轮 gate。
+    12-14：finally 里统一补 listening_end——命中时不推（走 wake 流程），
+    未命中或解码异常都推，否则前端 busy 卡死、麦克风常红。
     """
+    woke = False
     try:
-        _gate_decode_body(pcm, gate_peak, gain_used, fed_gate, ring4)
+        woke = _gate_decode_body_inner(pcm, gate_peak, gain_used, fed_gate, ring4)
     finally:
         _gate_decode_lock.release()
+        if not woke:
+            push_event({"type": "listening_end"})
+
+
+def _gate_decode_body_inner(pcm, gate_peak, gain_used, fed_gate, ring4):
+    kws_kw = _kws_try(pcm)
+    kws_hit = bool(kws_kw)
     if kws_kw:
         # 快路径：只认关键词，立刻唤醒（「叮」不能等）。
         # 整段里若还带着问题，交给后台线程解，别在这儿阻塞。
@@ -2073,10 +2083,7 @@ def _gate_decode_body(pcm, gate_peak, gain_used, fed_gate, ring4):
                     f.write(raw)
             except OSError:
                 pass
-    if not rr:
-        # 开闸推了 listening 点亮麦克风，若这段最终没唤醒，必须推
-        # listening_end 让前端复位，否则 busy 卡死、麦克风一直红。
-        push_event({"type": "listening_end"})
+    return bool(rr)
 
 
 def stream_wake(rec, lib, max_sec=90):
@@ -2315,13 +2322,16 @@ def stream_wake(rec, lib, max_sec=90):
                     # off 只推进已消费部分，解码期间录下的音频留给下一段。
                     if _gate_decode_lock.acquire(blocking=False):
                         threading.Thread(
-                            target=_gate_decode_worker,
+                            target=_gate_decode_body,
                             args=(pcm, gate_peak, seg_gain or gain, fed_gate,
                                   list(ring)),
                             daemon=True).start()
                     else:
-                        # 上一段还在解码：丢这段，避免并发解码把 Java 打爆
+                        # 上一段还在解码：丢这段，避免并发解码把 Java 打爆。
+                        # 12-14：这段推了 listening 却没配对唤醒，必须补
+                        # listening_end，否则前端 busy 卡死、麦克风常红。
                         log("wake 闸关：上一段仍在解码，本段丢弃")
+                        push_event({"type": "listening_end"})
                     last_dump = 0.0
                     loud_pk = 0
                     if WAKE_DEBUG:
