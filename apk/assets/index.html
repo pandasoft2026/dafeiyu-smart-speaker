@@ -257,8 +257,11 @@
   .usage .udot { width:6px; height:6px; border-radius:50%; background:#57C98A; flex:0 0 6px; }
   .usage .udot.off { background:#D6A44A; }
   .usage .refresh {
-    cursor:pointer; color:#2E8FE8; font-size:12px; font-weight:800;
-    padding:1px 5px; border-radius:6px; background:rgba(46,155,240,.08);
+    cursor:pointer; color:#2E8FE8; font-size:17px; font-weight:800;
+    padding:5px 10px; border-radius:9px; background:rgba(46,155,240,.12);
+    min-width:40px; min-height:40px; line-height:1.2;
+    display:inline-flex; align-items:center; justify-content:center;
+    touch-action:manipulation; -webkit-tap-highlight-color:rgba(46,155,240,.25);
   }
 
   .row { display:flex; gap:11px; align-items:flex-start; flex:0 0 auto; min-height:0;
@@ -567,7 +570,7 @@
           <div class="mrow"><span class="mk">模型</span><span class="mv" id="uModel" style="flex:1;text-align:left">—</span></div>
           <div class="mrow"><span class="mk">tokens</span><span class="mv" id="uTotal" style="flex:1;text-align:left">—</span><span class="mlab">调用</span><span class="mv" id="uCalls" style="flex:0 0 40px">—</span></div>
           <div class="mrow"><span class="mk">入/出</span><span class="mv" id="uSplit" style="flex:1;text-align:left">—</span></div>
-          <div class="mrow"><span class="mk">余额</span><span class="mv" id="uBalance" style="flex:1;text-align:left">—</span><span class="mlab star">★</span><span class="mv star" id="uStars" style="flex:0 0 24px">—</span><span class="refresh" id="uRefresh" title="刷新">↻</span></div>
+          <div class="mrow"><span class="mk">余额</span><span class="mv" id="uBalance" style="flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</span><span style="margin-left:12px"><span class="mlab star">★</span><span class="mv star" id="uStars" style="flex:0 0 24px">—</span></span><span class="refresh" id="uRefresh" title="刷新">↻</span></div>
         </div>
       </div>
       <div class="mon" id="mon">
