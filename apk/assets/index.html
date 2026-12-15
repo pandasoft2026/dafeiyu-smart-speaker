@@ -1501,13 +1501,33 @@ function tick(){
 }
 setInterval(tick, 1000); tick();
 
+var _lastBuild = null;    // 上次见到的服务 build 版本（null=首次）
+var _healthDown = false;  // 健康检查当前是否处于掉线状态
+var _lastReload = 0;      // 上次强制刷新时刻（防 reload 循环）
+
 function health(){
   return fetch(API + '/health', {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(j){
     dot.className = 'udot'; netTxt.textContent = '语音服务 就绪';
+    // 12-15 根治：服务重启（build 版本变化）或断网恢复后，
+    // 页面上的市场/统计全是断线前的旧值（轮询失败保留旧值），
+    // 强制刷新一次页面拉全量最新数据，不再需要人工干预。
+    var build = j.build || '';
+    var recovered = _healthDown;
+    _healthDown = false;
+    var needReload = _lastBuild !== null &&
+      (build !== _lastBuild || recovered) &&
+      Date.now() - _lastReload > 60000;
+    _lastBuild = build;
+    if (needReload) {
+      _lastReload = Date.now();
+      location.reload();
+      return true;
+    }
     if (j.mode && j.mode !== mode) applyMode(j.mode, true);
     return true;
   }).catch(function(){
     dot.className = 'udot off'; netTxt.textContent = '语音服务 未启动';
+    _healthDown = true;
     return false;
   });
 }
