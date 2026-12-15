@@ -1556,6 +1556,10 @@ _STRICT_WAKE = (
     # 句首 2 字内的限制仍在，长句提到大肥鱼不会误触发。
     "大肥鱼",
     "你好梁圣", "您好梁圣", "梁圣梁圣", "良圣良圣",
+    # 12-15：用户实际喊的唤醒形式「召唤梁圣/召唤大肥鱼」——
+    # 「召唤」命中 SWITCH_WORDS 会先走切人设分支，导致切了人设却不唤醒、
+    # 主循环空转几十秒、麦克风常红。进白名单后按唤醒处理（同时切人设）。
+    "召唤梁圣", "召唤大肥鱼",
 )
 # 唤醒词专用近音归一：只用在唤醒判定，不碰通用 ASR 输出。
 # 真人实测「肥鱼肥鱼」Vosk 会听成「肥育肥鱼」/「肥腴肥鱼」，不归一就唤醒失败。
@@ -1668,6 +1672,12 @@ def classify_wake(t):
 
     # 切人设：只在明确的「召唤/切换 + 名字」时才切，不拾音。
     if any(w in t2 for w in SWITCH_WORDS):
+        # 12-15：「召唤梁圣/召唤大肥鱼」是唤醒语不是纯切人设——
+        # 先查严格白名单，命中就唤醒（handle_wake_text 里顺带切人设）；
+        # 不命中才走纯切人设。
+        _hit, _end, _who = _strict_wake_hit(t2)
+        if _hit:
+            return ("ask", _who, "")
         hf, hs = _has_fish(t2), _has_sage(t2)
         # 双字没匹配上时，用单字尾字兜底（Vosk 常把「梁圣」听成单字「省」）
         if not (hf or hs):
@@ -1690,6 +1700,9 @@ def handle_wake_text(t):
         return False
     if act == "mode":
         set_mode(who)
+        # 12-15：mode 路径也要置 WAKE_FIRED，否则主循环不知道该退出，
+        # 空转到 max_sec（实测 51~87 秒），麦克风常红、反应迟钝。
+        WAKE_FIRED[0] = ("mode", STATE["mode"])
         return ("mode", STATE["mode"])
     # 严格命中即唤醒拾音。若喊的是另一人设且没带问题，顺便切过去（不额外播报）。
     if who == "sage" and STATE["mode"] != "sage" and not q:
@@ -2086,7 +2099,7 @@ def _gate_decode_body_inner(pcm, gate_peak, gain_used, fed_gate, ring4):
     return bool(rr)
 
 
-def stream_wake(rec, lib, max_sec=90):
+def stream_wake(rec, lib, max_sec=20):
     """连续录音 + 能量门控；闸关时整段送 sherpa 识别，命中唤醒词立即返回
 
     返回 ("wake", 问题) / ("mode", 模式) / False
