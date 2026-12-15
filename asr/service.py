@@ -2235,7 +2235,10 @@ def stream_wake(rec, lib, max_sec=20):
                         hist[3] += 1
                     else:
                         hist[4] += 1
-                if rpk <= thr:
+                if rpk <= thr or STATE["busy"]:
+                    # 12-15：TTS 播放中（busy=True）不回声开闸——音箱自己
+                    # 说话时喇叭声音被麦克风拾到（实测峰值 11842），开闸推
+                    # listening 变红、解码出空。只存预卷不开闸。
                     pre.append(buf)          # 只存不拼，开闸时一次性 join
                     continue
                 gate = True
