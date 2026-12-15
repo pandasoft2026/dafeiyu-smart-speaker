@@ -2153,6 +2153,8 @@ def stream_wake(rec, lib, max_sec=20):
     # 诊断用：闲置块峰值落在哪个区间，用来校准门限（WAKE_DEBUG 时打印）
     hist = [0, 0, 0, 0, 0]
     mx = 0
+    loud_run = 0          # 12-15：连续大声块计数（150ms/块），防单块噪声尖峰误推 listening
+    listening_pushed = False  # 本段 listening 是否已推过（防重复推）
     t0 = time.time()
     try:
         while proc.poll() is None:
@@ -2240,14 +2242,15 @@ def stream_wake(rec, lib, max_sec=20):
                 seg_gain = None           # 本段增益待定，第一块响度出来后定住
                 gate_t0 = now             # 记开闸时刻，下面限时强制关闸
                 flush_pre = True          # 等这一块的响度算完再补预卷
+                loud_run = 0              # 新一段开闸，重置持续有声计数
+                listening_pushed = False   # 新一段，listening 未推
                 # 12-10：开闸瞬间就推 listening 事件，让前端立刻点亮麦克风。
                 # 原来只在中途判定命中后才推 wake，用户从开口到看见反馈
                 # 要等满 开闸→判停→解码→KWS→判定 全链路（实测 14 秒），
                 # 表现为「反应迟钝、麦克风红得慢」。命中后仍走原 wake 流程。
-                # 12-14：噪声开闸（峰 500~800）不再闪红麦克风；
-                # 安静说话时仍会闪；唤醒解码不受影响，反馈按置信度给。
-                if rpk >= 1200:
-                    push_event({"type": "listening"})
+                # 12-15：开闸不再立即推 listening——实测单块噪声尖峰（pk 1954）
+                # 也会开闸，立即推就「什么都没做图标就红了」。改为闸内检测到
+                # 连续 3 块（450ms）持续有声才推：人声持续、噪声尖峰只一两块。
                 if WAKE_DEBUG:
                     log("wake 开闸 pk=%d nf=%.0f" % (rpk, nf))
 
@@ -2266,6 +2269,16 @@ def stream_wake(rec, lib, max_sec=20):
                 gate_peak = pk
             if pk > 350:
                 last_voice = now
+            # 12-15：listening 改为持续有声才推——连续 3 块（450ms）pk>800
+            # 才推 listening，单块噪声尖峰（实测 1954）不再闪红麦克风。
+            if gate and not WAKE_FIRED[0]:
+                if pk > 800:
+                    loud_run += 1
+                    if loud_run >= 3 and not listening_pushed:
+                        listening_pushed = True
+                        push_event({"type": "listening"})
+                else:
+                    loud_run = 0
             # 增益跟着"近一秒有多响"走。开口第一块必须快攻：慢悠悠地爬的话，
             # 一句「肥鱼」说完增益才到 2.0（17:00 实测），大半句都泡在低电平里。
             # 12-06 实测修正：门槛从 600 降到 300。PC 回环语音峰值只有 582，
@@ -2358,6 +2371,10 @@ def stream_wake(rec, lib, max_sec=20):
             # 兜底：环境噪音把闸顶开时，靠"太久没变化"清一次
             if now - last_voice > 2.5 and len(seg) > 0:
                 gate = False
+                # 12-15：兜底关闸也要补 listening_end——开闸时推过 listening
+                # 的话不补，前端 busy 卡死、麦克风常红（实测噪声开闸后兜底关闸）。
+                if not WAKE_FIRED[0]:
+                    push_event({"type": "listening_end"})
                 seg.clear()
                 try:
                     off = os.path.getsize(path)
