@@ -2,7 +2,7 @@
 """观察设备稳定性 12 分钟：每 30 秒 ping 一次，记录掉线时刻"""
 import subprocess, time
 
-IP = "192.168.137.203"
+IP = "192.168.137.248"
 results = []
 t0 = time.time()
 while time.time() - t0 < 720:
