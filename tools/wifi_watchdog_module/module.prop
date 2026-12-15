@@ -1,0 +1,6 @@
+id=wifi_watchdog
+name=WiFi Watchdog
+version=v1.0
+versionCode=1
+author=dafeiyu
+description=检测网络僵死并自动重连WiFi。连续3次ping网关失败则toggle WiFi恢复。日志在 /data/local/tmp/wifi_watchdog.log
